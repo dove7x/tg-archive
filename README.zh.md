@@ -1,15 +1,32 @@
-# telegram-download-bot
+# tg-archive（TG 归档）
 
-[English](README.md) | 中文说明
+[English](README.md) | 简体中文
 
-> **实时、防删除的 Telegram 归档系统**：Web 控制台（PWA）+ Android 客户端 + 在线授权体系。
-> 基于 [tdl](https://github.com/iyear/tdl) 内核深度重构；原「发链接下载回传」机器人保留为附加模式（见文末）。
+> **实时、防撤回的 Telegram 归档系统。** 消息到达的那一刻就落盘，撤回、删除、清空频道都改不动你手里那份拷贝。
+> 自带 Web 控制台（可安装的 PWA）、Android 客户端与在线授权；命令行入口仍叫 `tdl`。
 
-![Usage demo](./docs/images/demo.gif)
+![使用演示](./docs/images/demo.gif)
 
-## 与原版对比
+## 它是什么
 
-| 能力 | tdl / 原版机器人 | 本项目 |
+**一句话：把你 Telegram 里看到的内容实时复制一份到自己设备上，撤回和删除对这份拷贝无效。**
+
+它不是下载器，也不是网盘客户端。区别在于时机和所有权：
+
+| 问题 | 下载器 / 机器人 | tg-archive |
+|---|---|---|
+| 什么时候取内容 | 你发链接的那一刻 | 消息到达的那一刻，无人值守 |
+| 对方撤回后 | 内容没了 | 只多一个"已删除"标记，正文、媒体、时间戳逐字节保留 |
+| 谁持有副本 | 服务端或临时目录 | 你自己的磁盘：SQLite + 内容寻址文件库 |
+| 能查到什么 | 文件本身 | 正文、编辑历史、删除记录、reactions、浏览数、链接、媒体 |
+
+技术栈：Go + [gotd/td](https://github.com/gotd/td)（MTProto）、SQLite（WAL + FTS5 全文检索）、sha256 内容寻址存储（CAS）、内嵌 Web 前端、gomobile 编出的 Android 客户端。
+
+## 与前身的关系
+
+tg-archive 由 `iyear/tdl` → `connectingeverycorner/telegram-download-bot` → 本仓库 一路演进而来，但主体是重写的归档系统。仓库里仍保留两处前身代码：Telegram 机器人模式（`app/tgbot`）与 Fyne 桌面下载端（`app/desktop`）。历史与署名见 [AUTHORS.md](AUTHORS.md)。
+
+| 能力 | 前身（tdl / 下载机器人） | tg-archive |
 |---|---|---|
 | 下载方式 | 手动发链接，一次一取 | 实时抓取：消息到达即存，无需人守 |
 | 撤回与删除 | 撤回即丢 | 撤回只是打个"已删除"标记：正文、媒体、时间戳逐字节保留（sha256 校验） |
@@ -22,26 +39,7 @@
 | 通知 | 无 | 关键词规则推送 Webhook / Bot API |
 | 授权 | 无 | Ed25519 在线激活 + 设备绑定 |
 
-## 桌面端
-
-![桌面端](./docs/images/desktop_zh.png)
-
-下载地址：[GitHub Releases](https://github.com/emoeem/telegram-download-bot/releases) https://pan.quark.cn/s/b0206663ed62
-
-### macOS 首次打开
-
-当前 macOS 应用未进行 Apple 签名与公证，若系统提示应用已损坏，请将应用移动到"应用程序"目录后在终端执行
-
-```bash
-xattr -cr "/Applications/TelegramDownloadBotDesktop.app"
-```
-
-## 归档系统（项目主体）
-
-**一句话：把你 Telegram 里看到的内容实时复制一份到自己设备上，撤回和删除对这份拷贝无效。**
-消息到达的那一刻（不是你点开的那一刻），全文和媒体就已落库；对方事后撤回，本地只是多一个"已删除"标记。
-
-### 30 秒上手
+## 30 秒上手
 
 ```bash
 tdl archive login                                         # 登录归档用的用户账号（验证码）
@@ -54,20 +52,23 @@ tdl archive serve                                         # Web 控制台 http:/
 `archive run` 同时运行实时 updates/gap recovery、周期性历史巡检与媒体下载 worker。
 消息写入使用 `(chat_id, message_id)` 幂等键，实时更新、历史回填、周期补扫可以安全重复执行。
 
-### 数据落在哪
+编译：`go build -trimpath -ldflags "-s -w" -o tdl .`（Go 1.26+，`go.work` 已包含 `core` 与 `desktop`）。
 
-数据默认落在 `~/.tdl/archive/`：
+## 数据落在哪
+
+数据默认落在 `~/.tdl/archive/`（`TDL_DATA_DIR` 可整体搬走）：
 
 | 路径 | 内容 |
 |---|---|
 | `tgarchive.db` | SQLite（WAL）主库：消息、编辑版本、删除状态、实体、链接、reactions、媒体任务、监控目标、通知规则、同步游标 |
 | `objects/<sha256 前 2/4 位>/…` | 媒体内容寻址存储（CAS，sha256 去重） |
 | `staging/` | 媒体下载临时文件（完成后 rename 进 CAS） |
+| `backups/` | 每日 `VACUUM INTO` 快照，保留最近 7 份 |
 
 全文检索使用 SQLite FTS5 + `gse` 中文分词（写入时预分词，查询用同一分词器），
 中文、英文、中英混排都可以直接搜。
 
-### Web 控制台（登录 + 管理 + 浏览三合一，可安装的 PWA）
+## Web 控制台（登录 + 管理 + 浏览三合一，可安装的 PWA）
 
 整套控制台从二进制内嵌提供（manifest、service worker、图标、Tailwind 样式全内嵌），可安装到手机/桌面主屏。
 配置 `telegram.app-id` / `app-hash` 后，`tdl archive serve` 自动启用**托管模式**：顶栏账号芯片实时显示
@@ -85,7 +86,7 @@ tdl archive serve                                         # Web 控制台 http:/
 （`--auth-token` / `--auth-basic` / `--auth-login`），对外暴露时务必加认证。
 网页右上角「❓ 说明」内置了完整使用指南。
 
-### 媒体下载与消息正文里的链接
+## 媒体下载与消息正文里的链接
 
 归档一条消息时，媒体任务分三类，各有各的取字节路径：
 
@@ -110,7 +111,7 @@ tdl archive media retry <job-id>       # 单个失败任务重排
 媒体下载并发刻意限速（分批任务 + `TDL_MEDIA_THREADS` 调节），避免触发 `FLOOD_WAIT`；
 参数写错只会回落默认值，不会停掉归档。
 
-### 会话加密与自动备份
+## 会话加密与自动备份
 
 - **会话加密落盘**：gotd session 等同账号完全控制权，`tdl archive login` 会交互式引导设置加密密码
   （AES-GCM + scrypt 派生），也可用 `--session-passphrase` 或 `export TGA_SESSION_PASSPHRASE=...`；
@@ -120,7 +121,7 @@ tdl archive media retry <job-id>       # 单个失败任务重排
 - **磁盘水位**：媒体下载前检查可用空间，低于 1 GiB 时暂停下载队列并提示，消息归档不受影响
   （gse 词典已内嵌二进制，容器内分词同样可用）。
 
-### 关键词通知（Webhook / Telegram Bot API）
+## 关键词通知（Webhook / Telegram Bot API）
 
 匹配监控源关键词的**实时新消息**可以推送到外部出口，适合告警、抢购、资源发布等场景：
 
@@ -133,7 +134,7 @@ tdl archive media retry <job-id>       # 单个失败任务重排
 
 右侧「通知」面板（或 `tdl archive notify` 命令）可增删规则、启停、一键发送测试通知。
 
-### 自动点击（按钮 / t.me 链接代点）
+## 自动点击（按钮 / t.me 链接代点）
 
 在监控源里开启**自动点击**后，频道新消息里可点的内容由你的账号自动处理，结果直接推送给你：
 
@@ -145,13 +146,13 @@ tdl archive media retry <job-id>       # 单个失败任务重排
 点击结果通过「点击」面板配置的**专用 Bot Token + chat_id** 发送；全部动作记录在 `autoclick_log`
 （面板可见最近 50 条，重启后同一消息不会重复点击）。每源可设关键词过滤，限速 20 次/分钟。
 
-### reactions 与浏览数
+## reactions 与浏览数
 
 消息的 **reactions**（👍 / 🔥 / 自定义表情等聚合计数）随实时流、回填与巡检自动采集，消息流里直接
 以芯片展示；频道/超级群的 **views / forwards** 计数由巡检通过 `messages.getMessagesViews` 定期刷新，
 即使实时流漏掉了计数更新也不会失真。
 
-### 归档到 Telegram 频道（目的地，可选）
+## 归档到 Telegram 频道（目的地，可选）
 
 本地 SQLite 归档始终保留；还可以配置一个专用频道作为「第二份可直接在 Telegram 里浏览的副本」：
 
@@ -167,7 +168,7 @@ tdl archive destination status                          # 查看启用状态
   此时自动降级为「从本地重新上传媒体 / 重发文本」，降级原因记录在 `archive_exports` 表中可审计。
   系统只归档当前账号有权访问的内容。
 
-### 命令一览
+## 命令一览
 
 ```bash
 tdl archive login [--qr]                                  # 验证码或扫码登录（交互设置会话加密密码）
@@ -195,7 +196,7 @@ tdl archive serve [--addr 127.0.0.1:8080] \
 tdl archive gc [--apply]                                  # 回收无引用媒体对象，默认 dry run
 ```
 
-### HTTP API（脚本 / 自动化用）
+## HTTP API（脚本 / 自动化用）
 
 `tdl archive serve` 同时是一套只读 JSON API，认证方式与页面一致。一旦配置了认证，
 **包括 `/healthz`、`/readyz` 在内的所有路径都需要认证**（探针请带上同样凭据）。
@@ -231,7 +232,7 @@ tdl archive export --format tgjson --split --with-media -o ./export/  # 每会�
 媒体优先硬链接（同盘零拷贝），`--with-media` 没开时媒体键仍写出客户端那句「文件未包含」提示：
 「有媒体但没导」和「没有媒体」必须能区分。细节见 [docs/USAGE.md](docs/USAGE.md)。
 
-### 认证与安全
+## 认证与安全
 
 `serve` 默认只监听 127.0.0.1。绑定到非本机地址时必须配置认证，否则启动被拒绝（`--insecure` 才放行）。
 
@@ -261,23 +262,24 @@ SVG/HTML 一律以附件下载；`/media/` 与 `/avatar/` 只允许读取归档�
 - CLI 门禁与 Web 激活页双重校验；支持构建时把密钥编译进二进制（`tdl license build`）；
 - 设计、签发与部署文档：[docs/授权体系.md](docs/授权体系.md)、[docs/签发手册.md](docs/签发手册.md)、[docs/在线授权部署.md](docs/在线授权部署.md)。
 
-## 文档
+## 桌面端（继承自前身，可选）
 
-| 文档 | 内容 |
-|---|---|
-| [docs/用户手册.md](docs/用户手册.md) | 使用者手册（这个软件是什么、为什么撤回救得回来、怎么上手） |
-| [docs/USAGE.md](docs/USAGE.md) | 编号收件箱操作手册：编译、登录、收件、取编号、发布、常驻、排障 |
-| [docs/ARCHIVE-INBOX.md](docs/ARCHIVE-INBOX.md) | 收件箱工作流说明 |
-| [docs/ui-spec.md](docs/ui-spec.md) | Web 界面规范 |
-| [docs/授权体系.md](docs/授权体系.md) / [docs/签发手册.md](docs/签发手册.md) / [docs/在线授权部署.md](docs/在线授权部署.md) | 授权设计 / 签发 / 服务器部署 |
-| [docs/AI-QUICKSTART.md](docs/AI-QUICKSTART.md) | 给 AI / 脚本的快速上下文：命令全景、批量下载方案、机器可读输出、已知坑 |
+仓库保留 Fyne 桌面下载客户端（`app/desktop`），用于按消息链接下载与批量任务。
+发布产物在 [Releases](https://github.com/emoeem/tg-archive/releases)。
 
-手册的三个出口（同一源文件 `docs/用户手册.md`）：仓库内直接读；`tools/gen-user-manual-pdf.sh`
-生成发给客户的 PDF；`tools/gen_help.py` 写进 App 内「⋯ → 使用说明」弹窗。
+![桌面端](./docs/images/desktop_zh.png)
 
-## 机器人链接下载模式（附加功能，原版保留）
+### macOS 首次打开
 
-除了归档系统，项目保留原版用法：把 Telegram 消息链接发给机器人，机器人用已登录的用户账号下载
+当前 macOS 应用未进行 Apple 签名与公证，若系统提示应用已损坏，请将应用移动到"应用程序"目录后在终端执行
+
+```bash
+xattr -cr "/Applications/TelegramDownloadBotDesktop.app"
+```
+
+## 机器人链接下载模式（附加功能，继承自前身）
+
+除了归档系统，仓库保留前身的机器人用法：把 Telegram 消息链接发给机器人，机器人用已登录的用户账号下载
 原消息内容，再通过机器人把文本、图片、视频、文件或相册回传给当前聊天。仅管理员可管理授权，
 语言由配置固定（`en` / `zh`）。
 
@@ -315,13 +317,66 @@ Bot 命令：`/start` `/help` 帮助；`/myid` 查当前 chat id；`/login [手�
 `/status` `/logout` `/cancel` 会话管理；`/grant <chat_id>` `/revoke <chat_id>` `/users` 授权管理。
 登录后直接发消息链接即可下载回传。归档命令（`archive` 开头）不受 `bot.token` 影响，始终走本地入口。
 
-## 联系方式 💬
+## 仓库结构
 
-- 🌐 网站: [ceckit.com](https://ceckit.com/)
-- 🤖 Bot: [@ConnectingEveryCornerBot](https://telegram.me/ConnectingEveryCornerBot)
-- 👤 Telegram: [@ConnectingEveryCorner](https://telegram.me/ConnectingEveryCorner)
-- 📢 频道: [CECCNBoard](https://telegram.me/CECCNBoard)
+| 路径 | 内容 |
+|---|---|
+| `archive/` | 归档核心：存储、实时采集、FTS、媒体、Web 服务与内嵌前端 |
+| `cmd/` | `tdl` 命令入口（`archive` / `license` 等子命令） |
+| `core/` | MTProto 客户端、存储与下载核心（源自 tdl） |
+| `license/` | Ed25519 密钥、激活状态、在线授权服务端 |
+| `pkg/` | 配置、日志、进度、工具函数 |
+| `app/tgbot/` | Telegram 机器人模式（前身保留） |
+| `app/desktop/` | Fyne 桌面下载端（前身保留） |
+| `desktop/` | 独立桌面模块（go.work 成员） |
+| `mobile/`、`android/` | gomobile 桥接与 Android 工程 |
+| `webui/`、`archive/web/` | Web 控制台源码与内嵌产物 |
+| `deploy/`、`hack/`、`scripts/`、`tools/` | 部署包、构建脚本、授权 TUI、手册生成 |
+
+## 文档
+
+| 文档 | 内容 |
+|---|---|
+| [docs/用户手册.md](docs/用户手册.md) | 使用者手册（这个软件是什么、为什么撤回救得回来、怎么上手） |
+| [docs/USAGE.md](docs/USAGE.md) | 编号收件箱操作手册：编译、登录、收件、取编号、发布、常驻、排障 |
+| [docs/ARCHIVE-INBOX.md](docs/ARCHIVE-INBOX.md) | 收件箱工作流说明 |
+| [docs/ui-spec.md](docs/ui-spec.md) | Web 界面规范 |
+| [docs/授权体系.md](docs/授权体系.md) / [docs/签发手册.md](docs/签发手册.md) / [docs/在线授权部署.md](docs/在线授权部署.md) | 授权设计 / 签发 / 服务器部署 |
+| [docs/AI-QUICKSTART.md](docs/AI-QUICKSTART.md) | 给 AI / 脚本的快速上下文：命令全景、批量下载方案、机器可读输出、已知坑 |
+| [AUTHORS.md](AUTHORS.md) | 项目历史与全部贡献者 |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | 贡献流程与署名要求 |
+| [NOTICE](NOTICE) | 第三方来源与署名声明 |
+
+手册的三个出口（同一源文件 `docs/用户手册.md`）：仓库内直接读；`tools/gen-user-manual-pdf.sh`
+生成发给客户的 PDF；`tools/gen_help.py` 写进 App 内「⋯ → 使用说明」弹窗。
+
+## 贡献者
+
+- **作者与维护者**：[emoeem](https://github.com/emoeem)（emo666），tg-archive 的归档系统、Web 控制台、Android 客户端与在线授权；
+- **前身维护者**：[ConnectingEveryCorner](https://github.com/connectingeverycorner)（Liam），Telegram 机器人模式与 Fyne 桌面端；
+- **内核作者**：[iyear](https://github.com/iyear)（Junyu Liu）与 [tdl 的全部贡献者](https://github.com/iyear/tdl/graphs/contributors)，MTProto 核心与下载管线。
+
+完整名单、各阶段的提交数按 [AUTHORS.md](AUTHORS.md) 中的命令重新生成。
+
+## 致谢
+
+[gotd/td](https://github.com/gotd/td)、[tdl](https://github.com/iyear/tdl)、[telegram-download-bot](https://github.com/connectingeverycorner/telegram-download-bot)、
+[Fyne](https://fyne.io/)、[gse](https://github.com/go-ego/gse)、[Cobra](https://github.com/spf13/cobra)、[Viper](https://github.com/spf13/viper)、SQLite（纯 Go 实现）。
 
 ## 许可证
 
-本项目使用 AGPL-3.0 许可 完整 AGPL-3.0 许可证文本归档在 `licenses/LICENSE.upstream-AGPL-3.0.txt` 项目许可说明见当前 `LICENSE` 文件
+**AGPL-3.0**。许可证正文（逐字未改）见 [LICENSE](LICENSE)；第 7 条附加的署名条款与第三方来源见 [NOTICE](NOTICE)。
+
+你可以自由使用、修改、分发与二次开发（包括商用），但必须遵守 AGPL-3.0，并执行 NOTICE 中依据 AGPL 第 7 条
+附加的署名条款：
+
+- 保留全部版权声明、来源声明与 [NOTICE](NOTICE) 文件，注明作品基于 tg-archive（作者 emoeem）、
+  telegram-download-bot（作者 ConnectingEveryCorner）与 tdl（作者 iyear）；
+- 修改版必须显著标注"这是修改版"，并写明自己的维护者，不得冒充官方 tg-archive 或上述作者的作品；
+- 未经书面许可，不得用作者姓名或 tg-archive / TG 归档 的名义为修改版做宣传或背书；
+- 通过网络提供服务时，按 AGPL 第 13 条向使用者提供完整对应源码。
+
+## 联系
+
+- GitHub：[emoeem/tg-archive](https://github.com/emoeem/tg-archive)（Issue / Discussions）
+- 作者：[@emoeem](https://github.com/emoeem)

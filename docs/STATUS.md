@@ -193,7 +193,7 @@
 ## 五、怎么运行
 
 ```bash
-cd ~/code/telegram-download-bot
+cd "$(git rev-parse --show-toplevel)"            # 仓库根目录（tg-archive）
 ~/go/bin/tdl archive serve --addr 127.0.0.1:8091   # 托管模式：登录+归档+查看全在浏览器
 # 浏览器打开 http://127.0.0.1:8091 → 点红色芯片扫码 → 「＋添加源」→ 从聊天列表选择
 ```

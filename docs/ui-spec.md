@@ -1,4 +1,4 @@
-# telegram-download-bot UI 重设计规范（ui-spec v2）
+# tg-archive UI 重设计规范（ui-spec v2）
 
 > 基线：_review/before/1031-pc + 1031-mobile（2026-10-31 实拍）
 > 范围：archive/web 静态 UI（桌面 Fyne 与 Android WebView 共用同一份）

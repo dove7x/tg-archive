@@ -1,6 +1,7 @@
 # TG 归档 · Android 客户端
 
-把 [tdl](https://github.com/iyear/tdl) 的归档核心整个编进一个 APK。装上就能用，不需要服务器、不需要 Docker、不需要电脑。
+把 tg-archive（TG 归档）的归档核心整个编进一个 APK。这套核心派生自 [tdl](https://github.com/iyear/tdl)，
+现在由 tg-archive 维护。装上就能用，不需要服务器、不需要 Docker、不需要电脑。
 
 ## 架构
 

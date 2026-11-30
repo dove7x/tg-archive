@@ -1,0 +1,65 @@
+tg-archive
+Copyright (C) 2026 emoeem (emo666), https://github.com/emoeem
+
+Licensed under the GNU Affero General Public License, version 3 (AGPL-3.0).
+The complete, unmodified license text is in the LICENSE file. The single
+copyright line at the top of that file refers to this notice for the origin
+of the software and for the additional terms below.
+
+Origin of this software
+=======================
+
+tg-archive is a derivative work of two AGPL-3.0 projects. Their copyright
+notices and license terms are retained:
+
+  * telegram-download-bot, Copyright (c) 2026 ConnectingEveryCorner
+    https://github.com/connectingeverycorner/telegram-download-bot
+    Telegram bot mode (app/tgbot) and desktop download client (app/desktop).
+
+  * tdl, by iyear (Junyu Liu) and the tdl contributors
+    https://github.com/iyear/tdl
+    MTProto client, storage and download core (core/, and the tdl command
+    framework). The repository keeps tdl's commit history and Go module path.
+
+The archive system, web console, Android client, online licence system and
+the rest of tg-archive's own code are Copyright (C) 2026 emoeem. The full
+list of contributors, with per-era commit counts, is in AUTHORS.md.
+
+Additional terms under section 7 of the License
+===============================================
+
+For the material contributed by tg-archive's author, the following terms are
+added under, and limited by, section 7 of the GNU Affero General Public
+License. They apply to that material in every copy and modified version
+(including derivative works, and forks):
+
+  b) Preservation of attributions (section 7(b)). Every copy and modified
+     version must keep intact all copyright notices, this notice of origin
+     and the NOTICE file, and must state that the work is based on tg-archive
+     by emoeem, on telegram-download-bot by ConnectingEveryCorner, and on
+     tdl by iyear.
+
+  c) Origin of the material (section 7(c)). Modified versions must carry
+     prominent notices marking them as modified versions of tg-archive and
+     naming their own maintainer, and must not be presented as the official
+     tg-archive or as the work of the authors named above.
+
+  d) Publicity (section 7(d)). The names of the authors (emoeem,
+     ConnectingEveryCorner, iyear) and the project name tg-archive / TG 归档
+     may not be used to publicize or endorse a redistributed or modified
+     version without written permission.
+
+These are attribution and naming terms only. They add no restriction on
+using, studying, modifying or redistributing this software beyond what the
+License itself requires, and they do not change the obligations the License
+places on every copy and modified version, including the offer of
+corresponding source to users interacting with the software over a network
+(section 13).
+
+Warranty
+========
+
+This program is distributed in the hope that it will be useful, but WITHOUT
+ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+FOR A PARTICULAR PURPOSE. See sections 15 and 16 of the License for the
+disclaimer of warranty and limitation of liability.

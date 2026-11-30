@@ -8,7 +8,7 @@
 
 | 项 | 值 |
 |---|---|
-| 源码 | `~/code/telegram-download-bot`，工作区有未提交改动（本轮改动未提交） |
+| 源码 | 本仓库（tg-archive），工作区有未提交改动（本轮改动未提交） |
 | 编译 | `go build -trimpath -ldflags "-s -w"` → 3.5s，**通过** |
 | 测试 | `go vet` 干净；`go test ./archive/... ./cmd/... ./pkg/...` **全绿** |
 | 二进制 | `./tdl` 与 `~/.local/bin/tdl`（同一 sha256 `a3f7864…`，101 MB，已 strip） |
@@ -37,7 +37,7 @@
 ## 2. 安装与升级
 
 ```bash
-cd ~/code/telegram-download-bot
+cd "$(git rev-parse --show-toplevel)"   # 仓库根目录（tg-archive）
 
 # 编译（当前方式，快，够用）
 go build -trimpath -ldflags "-s -w" -o tdl .
@@ -271,7 +271,7 @@ tdl archive serve --addr 0.0.0.0:8091 --auth-basic 'user:pass'
 systemctl --user stop tdl-archive 2>/dev/null || kill 329953
 sleep 2
 
-cd ~/code/telegram-download-bot
+cd "$(git rev-parse --show-toplevel)"   # 仓库根目录（tg-archive）
 ./tdl archive relink      # 给旧进程期间下载完的文件补编号视图
 ```
 
