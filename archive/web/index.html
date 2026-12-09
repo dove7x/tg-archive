@@ -678,6 +678,35 @@ function clearBg(){
   var i=$("#bgFile");if(i)i.value="";toast("背景已清除");
 }
 function openTheme(){openPage("theme")}
+// 批量选择状态放在模块级：analyzeTags 每次重绘都会重建这一整段 HTML，
+// 存在局部变量里会随重绘丢失，用户勾了半天就白勾。
+var tagPick=new Set();
+function tagPickToggle(el){
+  if(el.checked)tagPick.add(el.dataset.tag);else tagPick.delete(el.dataset.tag);
+  var c=document.getElementById("tagPickCount");if(c)c.textContent="已选 "+tagPick.size;
+}
+function tagPickAll(on){
+  document.querySelectorAll('#tagBox input[type=checkbox]').forEach(function(el){
+    el.checked=on;
+    if(on)tagPick.add(el.dataset.tag);else tagPick.delete(el.dataset.tag);
+  });
+  var c=document.getElementById("tagPickCount");if(c)c.textContent="已选 "+tagPick.size;
+}
+async function applyBulk(destId){
+  var sel=document.getElementById("bulkTopic");
+  var topicId=sel&&sel.value;
+  if(!topicId){toast("先选一个话题");return}
+  if(!tagPick.size){toast("先勾选要指定的标签");return}
+  try{
+    var r=await fetch("/api/destinations/tagmap",{method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({destination_id:destId,tags:Array.from(tagPick),topic_id:Number(topicId)})});
+    var d=await r.json().catch(function(){return {}});
+    if(!r.ok){toast("失败: "+(d.error||r.status));return}
+    toast("已指定 "+(d.updated||tagPick.size)+" 个标签");
+    tagPick.clear();
+    analyzeTags();
+  }catch(e){toast("请求失败")}
+}
 async function mapTag(destId,tag,topicId){
   // topicId 0 = 取消映射
 
@@ -748,10 +777,20 @@ async function analyzeTags(){
             +'<span style="flex:1;font-size:12px;color:#34d399">→ '+esc(tmap[pinned]||("话题"+pinned))+'</span>'
             +'<button class="button" style="padding:4px 10px;font-size:11px" onclick="mapTag('+destId+',\''+esc(t.tag)+'\',0)">取消</button></div>';
         }
-        return '<div style="display:flex;align-items:center;gap:6px;margin:3px 0">'+pill
+        var checked=tagPick.has(t.tag)?' checked':'';
+        return '<div style="display:flex;align-items:center;gap:6px;margin:3px 0">'
+          +'<input type="checkbox" style="flex:none;width:20px;height:20px;accent-color:var(--accent)" data-tag="'+esc(t.tag)+'"'+checked+' onchange="tagPickToggle(this)">'
+          +pill
           +'<select style="flex:1;min-height:36px;font-size:12px;background:var(--bg-input);color:var(--fg-primary);border:1px solid var(--border-default);border-radius:8px" onchange="mapTag('+destId+',\''+esc(t.tag)+'\',this.value)">'
           +'<option value="">→ 选话题</option>'+topicOpts+'</select></div>';
       }).join("");
+      html+='<div style="display:flex;align-items:center;gap:8px;margin:10px 0;padding:10px;border:1px solid var(--border-default);border-radius:12px;background:var(--bg-input)">'
+        +'<button class="button" style="padding:6px 12px;font-size:12px" onclick="tagPickAll(true)">全选</button>'
+        +'<button class="button" style="padding:6px 12px;font-size:12px" onclick="tagPickAll(false)">清空</button>'
+        +'<span style="font-size:12px;color:var(--fg-secondary)" id="tagPickCount">已选 '+tagPick.size+'</span>'
+        +'<select id="bulkTopic" style="flex:1;min-height:38px;font-size:12px;background:var(--bg-surface);color:var(--fg-primary);border:1px solid var(--border-default);border-radius:8px">'
+        +'<option value="">→ 批量指定到话题</option>'+topicOpts+'</select>'
+        +'<button class="button" style="padding:6px 12px;font-size:12px;background:#1F63C8;border-color:#1F63C8;color:#fff" onclick="applyBulk('+destId+')">应用</button></div>';
       if(doneCount)html+='<div style="margin-top:8px;font-size:12px;color:#34d399">已手动指定 '+doneCount+' 个</div>';
     }else{
       html+="<br>"+tags.slice(0,40).map(function(t){

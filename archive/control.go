@@ -798,6 +798,11 @@ func (c *Controller) CountDestinationFingerprints(destinationID int64) (int, err
 	return c.Store.CountDestinationFingerprints(c.ctx, destinationID)
 }
 
+// SetTagTopicsBulk routes several hashtags to one topic.
+func (c *Controller) SetTagTopicsBulk(destinationID int64, tags []string, topicID int) (int, error) {
+	return c.Store.SetTagTopicOverrides(c.ctx, destinationID, tags, topicID)
+}
+
 // SetTagTopic routes one hashtag to a topic of a destination.
 func (c *Controller) SetTagTopic(destinationID int64, tag string, topicID int) error {
 	return c.Store.SetTagTopicOverride(c.ctx, destinationID, tag, topicID)

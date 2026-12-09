@@ -1491,16 +1491,32 @@ func (w *WebServer) destinationTagMap(rw http.ResponseWriter, r *http.Request) {
 			return
 		}
 		var req struct {
-			DestinationID int64  `json:"destination_id"`
-			Tag           string `json:"tag"`
-			TopicID       int    `json:"topic_id"`
+			DestinationID int64    `json:"destination_id"`
+			Tag           string   `json:"tag"`
+			Tags          []string `json:"tags"`
+			TopicID       int      `json:"topic_id"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 			http.Error(rw, err.Error(), http.StatusBadRequest)
 			return
 		}
-		if req.DestinationID == 0 || req.Tag == "" {
-			http.Error(rw, "destination_id and tag are required", http.StatusBadRequest)
+		if req.DestinationID == 0 {
+			http.Error(rw, "destination_id is required", http.StatusBadRequest)
+			return
+		}
+		// Bulk form: many tags, one topic. Single form kept for the per-row
+		// dropdown that already shipped.
+		if len(req.Tags) > 0 {
+			n, err := w.ctl().SetTagTopicsBulk(req.DestinationID, req.Tags, req.TopicID)
+			if err != nil {
+				http.Error(rw, err.Error(), http.StatusConflict)
+				return
+			}
+			writeJSON(rw, map[string]any{"ok": true, "updated": n})
+			return
+		}
+		if req.Tag == "" {
+			http.Error(rw, "tag or tags is required", http.StatusBadRequest)
 			return
 		}
 		if err := w.ctl().SetTagTopic(req.DestinationID, req.Tag, req.TopicID); err != nil {

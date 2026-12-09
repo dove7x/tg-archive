@@ -1,6 +1,9 @@
 package store
 
-import "testing"
+import (
+	"context"
+	"testing"
+)
 
 func TestSplitTopicKeywords(t *testing.T) {
 	cases := []struct {
@@ -85,4 +88,10 @@ func TestPickTopicWithOverrides(t *testing.T) {
 	if got := PickTopicWithOverrides(topics, nil, []string{"素人"}, "#素人"); got != 20 {
 		t.Fatalf("fallback keyword match failed, got %d", got)
 	}
+}
+
+func TestSetTagTopicOverridesSignature(t *testing.T) {
+	// Compile-time guard: bulk write takes (id, tags, topicID) and reports how
+	// many tags it touched, so the API can echo a count back to the operator.
+	var _ func(*Store, context.Context, int64, []string, int) (int, error) = (*Store).SetTagTopicOverrides
 }

@@ -226,3 +226,36 @@ func PickTopicWithOverrides(topics []DestinationTopic, overrides map[string]int,
 	}
 	return PickTopic(topics, tags, text)
 }
+
+// SetTagTopicOverrides applies the same topic to many tags at once. Operators
+// routinely have dozens of name tags to file under one topic; one row per
+// round trip would be unusable from the phone UI.
+func (s *Store) SetTagTopicOverrides(ctx context.Context, destinationID int64, tags []string, topicID int) (int, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	now := time.Now().Unix()
+	n := 0
+	for _, raw := range tags {
+		tag := strings.ToLower(strings.TrimSpace(strings.TrimPrefix(raw, "#")))
+		if tag == "" {
+			continue
+		}
+		if topicID <= 0 {
+			if _, err := tx.ExecContext(ctx,
+				`DELETE FROM tag_topic_overrides WHERE destination_id=? AND tag=?`, destinationID, tag); err != nil {
+				return n, err
+			}
+		} else {
+			if _, err := tx.ExecContext(ctx,
+				`INSERT OR REPLACE INTO tag_topic_overrides(destination_id,tag,topic_id,created_at) VALUES(?,?,?,?)`,
+				destinationID, tag, topicID, now); err != nil {
+				return n, err
+			}
+		}
+		n++
+	}
+	return n, tx.Commit()
+}
