@@ -707,14 +707,29 @@ async function applyBulk(destId){
     analyzeTags();
   }catch(e){toast("请求失败")}
 }
-async function mapTag(destId,tag,topicId){
+async function mapTag(destId,tag,topicId,selEl){
   // topicId 0 = 取消映射
 
   try{
     var r=await fetch("/api/destinations/tagmap",{method:"POST",headers:{"Content-Type":"application/json"},
       body:JSON.stringify({destination_id:destId,tag:tag,topic_id:Number(topicId)})});
     var d=await r.json().catch(function(){return {}});
-    toast(r.ok?(topicId?("#"+tag+" 已指定话题"):("#"+tag+" 已取消")):("失败: "+(d.error||r.status)));
+    if(!r.ok){toast("失败: "+(d.error||r.status));return}
+    toast(topicId?("#"+tag+" 已指定话题"):("#"+tag+" 已取消"));
+    // 就地更新这一行：重新 analyzeTags 会重扫几千条消息，用户会以为卡住。
+    if(selEl&&selEl.parentNode){
+      var row=selEl.parentNode;
+      var pill='<span style="flex:none;padding:2px 8px;border-radius:999px;background:rgba(240,128,143,.16);color:#f0808f;font-size:12px">#'+esc(tag)+'</span>';
+      if(topicId){
+        var title=selEl.options[selEl.selectedIndex].text;
+        row.innerHTML=pill+'<span style="flex:1;font-size:12px;color:#34d399">→ '+esc(title)+'</span>'
+          +'<button class="button" style="padding:4px 10px;font-size:11px" onclick="mapTag('+destId+',\''+esc(tag)+'\',0,this.parentNode.querySelector(\'button\'))">取消</button>';
+        // 取消后要能恢复下拉，简单起见重新分析一次（用户点取消是低频操作）
+        row.querySelector('button').setAttribute('data-row','cancel');
+      }else{
+        row.innerHTML=pill+'<span style="flex:1;font-size:12px;color:var(--fg-tertiary)">已取消，下次分析会重新出现</span>';
+      }
+    }
   }catch(e){toast("请求失败")}
 }
 async function analyzeTags(){
@@ -781,7 +796,7 @@ async function analyzeTags(){
         return '<div style="display:flex;align-items:center;gap:6px;margin:3px 0">'
           +'<input type="checkbox" style="flex:none;width:20px;height:20px;accent-color:var(--accent)" data-tag="'+esc(t.tag)+'"'+checked+' onchange="tagPickToggle(this)">'
           +pill
-          +'<select style="flex:1;min-height:36px;font-size:12px;background:var(--bg-input);color:var(--fg-primary);border:1px solid var(--border-default);border-radius:8px" onchange="mapTag('+destId+',\''+esc(t.tag)+'\',this.value)">'
+          +'<select style="flex:1;min-height:36px;font-size:12px;background:var(--bg-input);color:var(--fg-primary);border:1px solid var(--border-default);border-radius:8px" onchange="mapTag('+destId+',\''+esc(t.tag)+'\',this.value,this)">'
           +'<option value="">→ 选话题</option>'+topicOpts+'</select></div>';
       }).join("");
       html+='<div style="display:flex;align-items:center;gap:8px;margin:10px 0;padding:10px;border:1px solid var(--border-default);border-radius:12px;background:var(--bg-input)">'
