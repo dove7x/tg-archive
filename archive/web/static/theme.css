@@ -1100,3 +1100,14 @@ html[data-bg="on"] .shell,html[data-bg="on"] .main,html[data-bg="on"] .top{backg
 /* 强调色作为"文字/图标"使用时保持原亮度（它配深底是 7:1，很好） */
 .right-tab{color:var(--fg-secondary)}
 .right-tab.active{color:#fff}
+
+/* ══════════ 修复：手机端面板被遮罩盖住，点击即被关闭 ══════════ */
+/* .right 在 ≤650px 时没有自己的 z-index，沿用桌面抽屉的 60；而遮罩层是
+   225。遮罩压在面板上面，于是点输入框/按钮实际点中的是遮罩，触发
+   closeSheet —— 表现为"一碰就消失、根本没法填"。 */
+@media(max-width:900px){
+  body.show-right .right{z-index:230}
+}
+@media(max-width:650px){
+  body.show-right .right{z-index:230}
+}
