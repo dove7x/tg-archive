@@ -1491,8 +1491,9 @@ func (w *WebServer) destinationAttach(rw http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
-		SourceChatID  int64 `json:"source_chat_id"`
-		DestinationID int64 `json:"destination_id"`
+		SourceChatID  int64    `json:"source_chat_id"`
+		DestinationID int64    `json:"destination_id"`
+		Tags          []string `json:"tags"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		http.Error(rw, err.Error(), http.StatusBadRequest)
@@ -1506,7 +1507,15 @@ func (w *WebServer) destinationAttach(rw http.ResponseWriter, r *http.Request) {
 		http.Error(rw, err.Error(), http.StatusConflict)
 		return
 	}
-	writeJSON(rw, map[string]any{"ok": true, "source_chat_id": req.SourceChatID, "destination_id": req.DestinationID})
+	// Tags are optional: omitted means this destination keeps receiving every
+	// message of the source, which is the pre-routing behaviour.
+	if len(req.Tags) > 0 {
+		if err := w.store().SetDestinationTags(r.Context(), req.SourceChatID, req.DestinationID, req.Tags); err != nil {
+			http.Error(rw, err.Error(), http.StatusInternalServerError)
+			return
+		}
+	}
+	writeJSON(rw, map[string]any{"ok": true, "source_chat_id": req.SourceChatID, "destination_id": req.DestinationID, "tags": req.Tags})
 }
 
 // sha256HexRE validates the content address in a /media/ path.

@@ -8,6 +8,9 @@ import (
 	"log"
 	"log/slog"
 	"os"
+	"regexp"
+	"strconv"
+	"math/rand/v2"
 	"path/filepath"
 	"strings"
 	"time"
@@ -167,6 +170,55 @@ func envEnabled(name string) bool {
 		return true
 	}
 	return false
+}
+
+
+// hashtagRE matches a Telegram hashtag: # followed by letters, digits or _.
+var hashtagRE = regexp.MustCompile(`#([\p{L}\p{N}_]+)`)
+
+// messageTags returns the lowercased hashtags carried by a message body or
+// caption. Routing is case-insensitive so #VIP and #vip land in the same place.
+func messageTags(m store.Message) []string {
+	src := m.Text
+	if src == "" {
+		src = m.Caption
+	} else if m.Caption != "" {
+		src += " " + m.Caption
+	}
+	if src == "" {
+		return nil
+	}
+	var out []string
+	for _, hit := range hashtagRE.FindAllStringSubmatch(src, -1) {
+		out = append(out, strings.ToLower(hit[1]))
+	}
+	return out
+}
+
+// forwardDelay returns a random pause before the next realtime forward.
+//
+// Realtime forwarding used to fire as fast as the archive loop produced
+// messages, which is both a server-side FLOOD_WAIT magnet and a very obvious
+// machine pattern. A randomised gap (default 3-8s, TGA_FWD_DELAY_MIN /
+// TGA_FWD_DELAY_MAX) keeps the stream looking like a person re-posting.
+// Batch backfill does not go through here on purpose: replaying history has to
+// finish, and the exporter's own per-message idempotency already bounds it.
+func forwardDelay() time.Duration {
+	lo, hi := 3, 8
+	if v := strings.TrimSpace(os.Getenv("TGA_FWD_DELAY_MIN")); v != "" {
+		if n, err := strconv.Atoi(v); err == nil && n >= 0 {
+			lo = n
+		}
+	}
+	if v := strings.TrimSpace(os.Getenv("TGA_FWD_DELAY_MAX")); v != "" {
+		if n, err := strconv.Atoi(v); err == nil && n >= lo {
+			hi = n
+		}
+	}
+	if hi <= 0 {
+		return 0
+	}
+	return time.Duration(lo+rand.IntN(hi-lo+1)) * time.Second
 }
 
 func (e *ChannelExporter) annotateCopy(ctx context.Context, peer tg.InputPeerClass, messageID int, view store.MessageView) error {
@@ -425,6 +477,37 @@ func (e *ChannelExporter) ExportMessages(ctx context.Context, msgs []store.Messa
 	if err != nil {
 		return err
 	}
+	// Tag routing: when a chat has rules, only the destinations whose tags
+	// match the message receive it. No rules at all keeps the old behaviour
+	// (every attached destination gets everything).
+	routes, rerr := e.Store.TagRoutes(ctx, msgs[0].ChatID)
+	if rerr != nil {
+		routes = nil
+	}
+	destAllows := func(msg store.Message, dest store.Destination) bool {
+		if len(routes) == 0 {
+			return true
+		}
+		tags, configured := routes[dest.ID]
+		if !configured {
+			return false
+		}
+		if len(tags) == 0 {
+			return true
+		}
+		have := messageTags(msg)
+		for _, want := range tags {
+			if want == "" {
+				return true // fallback destination: #anything not routed elsewhere
+			}
+			for _, h := range have {
+				if h == want {
+					return true
+				}
+			}
+		}
+		return false
+	}
 	groups := make(map[int64][]store.Message)
 	groupOrder := make([]int64, 0)
 	var firstErr error
@@ -446,7 +529,7 @@ func (e *ChannelExporter) ExportMessages(ctx context.Context, msgs []store.Messa
 			continue
 		}
 		for _, dest := range dests {
-			if dest.Kind == "telegram" && dest.ChatID.Valid {
+			if dest.Kind == "telegram" && dest.ChatID.Valid && destAllows(msg, dest) {
 				recordErr(e.exportOne(ctx, msg, dest))
 			}
 		}
@@ -454,6 +537,9 @@ func (e *ChannelExporter) ExportMessages(ctx context.Context, msgs []store.Messa
 	for _, groupedID := range groupOrder {
 		for _, dest := range dests {
 			if dest.Kind != "telegram" || !dest.ChatID.Valid {
+				continue
+			}
+			if len(groups[groupedID]) > 0 && !destAllows(groups[groupedID][0], dest) {
 				continue
 			}
 			if _, err := e.MirrorMediaGroup(ctx, MediaGroup{Messages: groups[groupedID], Destination: dest}); err != nil {
@@ -465,6 +551,15 @@ func (e *ChannelExporter) ExportMessages(ctx context.Context, msgs []store.Messa
 }
 
 func (e *ChannelExporter) ExportMessage(ctx context.Context, msg store.Message) error {
+	// Realtime path only: this is where a live archive would otherwise mirror
+	// every incoming post back to back.
+	if d := forwardDelay(); d > 0 {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(d):
+		}
+	}
 	return e.ExportMessages(ctx, []store.Message{msg})
 }
 
@@ -485,7 +580,7 @@ func (e *ChannelExporter) ExportRecent(ctx context.Context, chatID int64, limit 
 	}
 	toExport := make([]store.Message, 0, len(msgs))
 	for _, m := range msgs {
-		toExport = append(toExport, store.Message{ChatID: m.ChatID, MessageID: m.MessageID, SenderID: m.SenderID, Date: time.Unix(m.Date, 0), Text: m.Text, GroupedID: m.GroupedID, HasMedia: m.MediaSHA256 != ""})
+		toExport = append(toExport, store.Message{ChatID: m.ChatID, MessageID: m.MessageID, SenderID: m.SenderID, Date: time.Unix(m.Date, 0), Text: m.Text, Caption: m.Caption, GroupedID: m.GroupedID, HasMedia: m.MediaSHA256 != ""})
 	}
 	return e.ExportMessages(ctx, toExport)
 }

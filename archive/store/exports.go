@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"strings"
 	"time"
 )
 
@@ -196,4 +197,42 @@ WHERE e.message_rowid=? AND e.status='sent'`, rowID)
 func (s *Store) SetExportFallback(ctx context.Context, row, dest int64, reason string) error {
 	_, err := s.db.ExecContext(ctx, "UPDATE archive_exports SET fallback_reason=?,updated_at=? WHERE message_rowid=? AND destination_id=?", reason, time.Now().Unix(), row, dest)
 	return err
+}
+
+// SetDestinationTags replaces the tag rule for one (target, destination) pair.
+// An empty list clears the rule, meaning "this destination receives everything".
+// A single empty-string tag records an explicit fallback destination.
+func (s *Store) SetDestinationTags(ctx context.Context, targetChatID, destinationID int64, tags []string) error {
+	if _, err := s.db.ExecContext(ctx, `DELETE FROM destination_tag_rules WHERE target_chat_id=? AND destination_id=?`, targetChatID, destinationID); err != nil {
+		return err
+	}
+	now := time.Now().Unix()
+	for _, tag := range tags {
+		tag = strings.ToLower(strings.TrimSpace(strings.TrimPrefix(tag, "#")))
+		if _, err := s.db.ExecContext(ctx, `INSERT OR REPLACE INTO destination_tag_rules(target_chat_id,destination_id,tag,created_at) VALUES(?,?,?,?)`, targetChatID, destinationID, tag, now); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// TagRoutes returns destination_id -> tags for one monitored chat. An empty map
+// means no routing is configured and every attached destination receives all
+// messages. A destination mapped to a slice containing "" is the fallback.
+func (s *Store) TagRoutes(ctx context.Context, targetChatID int64) (map[int64][]string, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT destination_id,tag FROM destination_tag_rules WHERE target_chat_id=?`, targetChatID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := make(map[int64][]string)
+	for rows.Next() {
+		var destID int64
+		var tag string
+		if err := rows.Scan(&destID, &tag); err != nil {
+			return nil, err
+		}
+		out[destID] = append(out[destID], tag)
+	}
+	return out, rows.Err()
 }

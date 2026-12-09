@@ -775,7 +775,7 @@ function renderSources(ts){
   var b=$("#mSources");if(b)b.innerHTML=sourceListHTML(ts,true);
 }
 function pickMobile(id,el){pick(id,el);mobileNav("messages")}
-async function load(){let s=await fetch("/api/metrics").then(r=>r.json()).catch(()=>null);if(s)renderStats(s);$("#footerHost").textContent="· "+location.host;let ts=await fetch("/api/targets").then(r=>r.json()).catch(()=>[]);if(!Array.isArray(ts))ts=[];state.targets=ts;renderSources(ts);let ds=await fetch("/api/destinations").then(r=>r.json()).catch(()=>[]);if(!Array.isArray(ds))ds=[];$("#destinations").innerHTML=ds.length?ds.map(function(x){var id=x.ID,nm=x.Name;var opts='<option value="">选择要转发的监控源…</option>'+(state.targets||[]).map(function(t){return '<option value="'+t.ChatID+'">'+esc(t.Username||String(t.ChatID))+'</option>'}).join("");return '<div class="download-item mb-2"><b>'+esc(nm)+'</b><div class="muted">'+(x.Enabled?"已启用":"已停用")+' · '+esc(x.Kind)+' · id '+id+'</div><select class="w-full mt-2" id="dsrc'+id+'">'+opts+'</select><button class="button block mt-2" onclick="attachDest('+id+',document.getElementById(\'dsrc'+id+'\'))">绑定并开始转发</button></div>'}).join(""):'<div class="download-empty">还没有目的地，先在上面添加一个私密群/频道</div>';refresh();loadAuth();loadJobs()}async function createDest(){
+async function load(){let s=await fetch("/api/metrics").then(r=>r.json()).catch(()=>null);if(s)renderStats(s);$("#footerHost").textContent="· "+location.host;let ts=await fetch("/api/targets").then(r=>r.json()).catch(()=>[]);if(!Array.isArray(ts))ts=[];state.targets=ts;renderSources(ts);let ds=await fetch("/api/destinations").then(r=>r.json()).catch(()=>[]);if(!Array.isArray(ds))ds=[];$("#destinations").innerHTML=ds.length?ds.map(function(x){var id=x.ID,nm=x.Name;var opts='<option value="">选择要转发的监控源…</option>'+(state.targets||[]).map(function(t){return '<option value="'+t.ChatID+'">'+esc(t.Username||String(t.ChatID))+'</option>'}).join("");return '<div class="download-item mb-2"><b>'+esc(nm)+'</b><div class="muted">'+(x.Enabled?"已启用":"已停用")+' · '+esc(x.Kind)+' · id '+id+'</div><select class="w-full mt-2" id="dsrc'+id+'">'+opts+'</select><input type="text" class="w-full mt-2" id="dtag'+id+'" placeholder="只转发这些标签（逗号分隔，如 电影,音乐；空=全部）"><button class="button block mt-2" onclick="attachDest('+id+',document.getElementById(\'dsrc'+id+'\'),document.getElementById(\'dtag'+id+'\'))">绑定并开始转发</button></div>'}).join(""):'<div class="download-empty">还没有目的地，先在上面添加一个私密群/频道</div>';refresh();loadAuth();loadJobs()}async function createDest(){
   var el=$("#destChat"),v=(el&&el.value||"").trim();
   if(!v){toast("填 @用户名 或 t.me 链接");return}
   var msg=$("#destMsg");if(msg)msg.textContent="解析中…";
@@ -787,11 +787,12 @@ async function load(){let s=await fetch("/api/metrics").then(r=>r.json()).catch(
     el.value="";load();
   }catch(e){if(msg)msg.textContent="请求失败"}
 }
-async function attachDest(destId,sel){
+async function attachDest(destId,sel,tagEl){
   var src=sel&&sel.value;
   if(!src){toast("先选择一个监控源");return}
+  var tags=(tagEl&&tagEl.value||"").split(/[,，\s]+/).map(function(x){return x.replace(/^#/,"").trim()}).filter(Boolean);
   try{
-    var r=await fetch("/api/destinations/attach",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({source_chat_id:Number(src),destination_id:Number(destId)})});
+    var r=await fetch("/api/destinations/attach",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({source_chat_id:Number(src),destination_id:Number(destId),tags:tags})});
     var d=await r.json().catch(function(){return {}});
     toast(r.ok?"已绑定，开始转发到该群":"失败: "+(d.error||r.status));
     if(r.ok)load();

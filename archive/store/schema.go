@@ -42,6 +42,15 @@ CREATE INDEX IF NOT EXISTS idx_messages_sender ON messages(sender_id);
 -- Forum topics and reply threads filter on these columns; without the indexes a
 -- topic view scans and sorts the whole table.
 CREATE INDEX IF NOT EXISTS idx_messages_chat_thread ON messages(chat_id,thread_id);
+-- Destination tag routing: a monitored chat can mirror different hashtags into
+-- different destinations. A row with tag='' means "everything else" (fallback).
+CREATE TABLE IF NOT EXISTS destination_tag_rules (
+ target_chat_id INTEGER NOT NULL,
+ destination_id INTEGER NOT NULL,
+ tag TEXT NOT NULL DEFAULT '',
+ created_at INTEGER NOT NULL,
+ PRIMARY KEY(target_chat_id,destination_id,tag)
+);
 CREATE INDEX IF NOT EXISTS idx_messages_chat_reply_top ON messages(chat_id,reply_to_top_id);
 
 CREATE TABLE IF NOT EXISTS message_edits (
