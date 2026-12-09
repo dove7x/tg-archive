@@ -822,3 +822,88 @@ button,a,.chip,.topic-chip,.link-domain,.source{touch-action:manipulation}
 .mobile-nav button.active{background:#0E2A47;color:#3BA7FF}
 .mobile-nav button.active .m-ico{color:#3BA7FF}
 .mobile-nav button .m-ico{color:#9E9E9E}
+
+/* ══════════════════════════════════════════════════════════
+   苹果扁平 + 科技感：线性图标、多配色、毛玻璃、自定义背景
+   ══════════════════════════════════════════════════════════ */
+
+/* 1. 线性图标（stroke 用 currentColor，随主题/选中态自动变色） */
+svg.ic,svg.m-ico{fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:none;vertical-align:-.18em}
+svg.ic{width:1.05em;height:1.05em}
+.nav button{display:flex;align-items:center;gap:10px}
+.nav button svg.ic{width:17px;height:17px}
+.m-cell svg.m-ico,.m-row svg.m-ico{width:21px;height:21px;stroke-width:1.75}
+.m-ico{font-size:0}                    /* 若还有旧 emoji span，藏掉文字 */
+svg.m-ico{font-size:initial}
+
+/* 2. 配色预设（--accent 系列整体替换，其余仍走明度分层） */
+[data-palette="purple"]{--accent:#A78BFA;--accent-hover:#BFA6FF;--accent-soft:rgba(167,139,250,.18)}
+[data-palette="green"]{--accent:#34D399;--accent-hover:#5EE3AF;--accent-soft:rgba(52,211,153,.18)}
+[data-palette="orange"]{--accent:#FB923C;--accent-hover:#FFA969;--accent-soft:rgba(251,146,60,.18)}
+[data-palette="pink"]{--accent:#F472B6;--accent-hover:#FF97CB;--accent-soft:rgba(244,114,182,.18)}
+[data-palette="graphite"]{--accent:#9CA3AF;--accent-hover:#B7BDC8;--accent-soft:rgba(156,163,175,.18)}
+[data-theme="light"][data-palette="purple"]{--accent:#7C5CE0;--accent-hover:#6B4BD0;--accent-soft:rgba(124,92,224,.13)}
+[data-theme="light"][data-palette="green"]{--accent:#0E9F6E;--accent-hover:#0B8A5F;--accent-soft:rgba(14,159,110,.13)}
+[data-theme="light"][data-palette="orange"]{--accent:#D97014;--accent-hover:#C4630F;--accent-soft:rgba(217,112,20,.13)}
+[data-theme="light"][data-palette="pink"]{--accent:#DB2F86;--accent-hover:#C62775;--accent-soft:rgba(219,47,134,.13)}
+[data-theme="light"][data-palette="graphite"]{--accent:#4B5563;--accent-hover:#3D4653;--accent-soft:rgba(75,85,99,.12)}
+
+/* 3. 毛玻璃：容器换成半透明 + 模糊，文字仍走 --fg-primary */
+[data-glass="on"] body{background:transparent}
+[data-glass="on"] .side,
+[data-glass="on"] .right,
+[data-glass="on"] .top,
+[data-glass="on"] .mobile-nav,
+[data-glass="on"] .msg,
+[data-glass="on"] .modal-box,
+[data-glass="on"] .m-grid,
+[data-glass="on"] .m-list,
+[data-glass="on"] .m-card,
+[data-glass="on"] .stat,
+[data-glass="on"] .download-summary>div,
+[data-glass="on"] .download-item,
+[data-glass="on"] .detail-card,
+[data-glass="on"] .m-sources{
+  -webkit-backdrop-filter:blur(22px) saturate(180%);
+  backdrop-filter:blur(22px) saturate(180%);
+  background:color-mix(in srgb, var(--bg-surface) 62%, transparent);
+}
+[data-glass="on"][data-theme="light"] .side,
+[data-glass="on"][data-theme="light"] .right,
+[data-glass="on"][data-theme="light"] .top,
+[data-glass="on"][data-theme="light"] .mobile-nav,
+[data-glass="on"][data-theme="light"] .msg,
+[data-glass="on"][data-theme="light"] .modal-box,
+[data-glass="on"][data-theme="light"] .m-grid,
+[data-glass="on"][data-theme="light"] .m-list,
+[data-glass="on"][data-theme="light"] .m-card,
+[data-glass="on"][data-theme="light"] .stat,
+[data-glass="on"][data-theme="light"] .download-summary>div,
+[data-glass="on"][data-theme="light"] .download-item,
+[data-glass="on"][data-theme="light"] .detail-card,
+[data-glass="on"][data-theme="light"] .m-sources{
+  background:color-mix(in srgb, var(--bg-surface) 72%, transparent);
+}
+[data-glass="on"] .mobile-nav{border-color:color-mix(in srgb,var(--border-strong) 60%,transparent)}
+
+/* 4. 自定义背景图：固定层 + 主题色遮罩，保证文字对比度 */
+body::before{
+  content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
+  background-image:var(--bg-image,none);
+  background-size:cover;background-position:center;background-repeat:no-repeat;
+  opacity:0;transition:opacity var(--t-base) var(--ease);
+}
+html[data-bg="on"] body::before{opacity:1}
+html[data-bg="on"] body{background:var(--bg-app)}
+html[data-bg="on"]::after{
+  content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
+  background:color-mix(in srgb, var(--bg-app) 72%, transparent);
+}
+html[data-glass="on"][data-bg="on"]::after{background:color-mix(in srgb, var(--bg-app) 55%, transparent)}
+
+/* 5. 主题设置页配色块 */
+.pal-row{display:flex;gap:12px;flex-wrap:wrap;padding:4px 0}
+.pal-dot{width:34px;height:34px;border-radius:50%;border:2px solid transparent;cursor:pointer;
+  background:var(--pal-color);transition:transform var(--t-fast) var(--ease)}
+.pal-dot.active{border-color:var(--fg-primary);transform:scale(1.08)}
+.pal-dot:active{transform:scale(.94)}
