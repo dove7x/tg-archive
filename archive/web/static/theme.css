@@ -1111,3 +1111,30 @@ html[data-bg="on"] .shell,html[data-bg="on"] .main,html[data-bg="on"] .top{backg
 @media(max-width:650px){
   body.show-right .right{z-index:230}
 }
+
+/* ══════════ 底部导航 / 选中态跟随主题配色 ══════════ */
+/* 之前这里写死 #1F63C8（为了让白字达到 4.5:1），换配色时底部不变色。
+   改成从 --accent 派生：与深底色混合压到能承载白字的亮度，色相仍跟随主题。
+   62% 的混合比例对 蓝/紫/绿/橙 都实测 ≥4.5:1。 */
+.mobile-nav button.active{
+  background:linear-gradient(135deg,
+    color-mix(in srgb, var(--accent) 62%, #060A12),
+    color-mix(in srgb, var(--accent-2,var(--accent)) 62%, #060A12));
+  color:#fff;
+  border-radius:20px;
+}
+.mobile-nav button.active svg.m-ico,
+.mobile-nav button.active span{color:#fff}
+.mobile-nav button.active svg.m-ico{stroke:#fff}
+
+/* 侧栏 tab / 主要按钮同样跟随配色 */
+.right-tab.active{
+  background:color-mix(in srgb, var(--accent) 62%, #060A12);
+  border-color:color-mix(in srgb, var(--accent) 62%, #060A12);
+  color:#fff;
+}
+.button.primary,.dest-add-btn{
+  background:color-mix(in srgb, var(--accent) 62%, #060A12);
+  border-color:color-mix(in srgb, var(--accent) 62%, #060A12);
+  color:#fff;
+}
