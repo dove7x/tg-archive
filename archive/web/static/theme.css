@@ -1,4 +1,4 @@
-:root{color-scheme:dark;--bg-app:#0D0D0D;--bg-surface:#2A2A2A;--bg-surface-hover:#333333;--bg-elevated:#2B2B2B;--bg-input:#1F1F1F;--fg-primary:#EEEEEE;--fg-secondary:#E0E0E0;--fg-tertiary:#9E9E9E;--fg-inverse:#fff;--border-subtle:#3D3D3D;--border-default:transparent;--border-strong:transparent;--accent:#3BA7FF;--accent-hover:#5FB4FF;--accent-soft:#0E2A47;--state-success:#34C759;--state-warn:#C4A24A;--state-danger:#E06673;--danger-soft:rgba(224,102,115,.12);--state-info:#3D8BFD;--event-bg:rgba(61,139,253,.1);--event-fg:#a9c8ff;--sp-1:4px;--sp-2:8px;--sp-3:14px;--sp-4:18px;--sp-5:28px;--sp-6:36px;--sp-7:56px;--r-sm:10px;--r-md:14px;--r-card:28px;--r-lg:24px;--r-full:9999px;--font-sans:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;--font-mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace;--fs-xs:13px;--fs-sm:14px;--fs-md:15px;--fs-lg:17px;--fs-xl:24px;--t-instant:80ms;--t-fast:140ms;--t-base:220ms;--t-slow:360ms;--ease:cubic-bezier(.2,0,0,1);--overlay:rgba(0,0,0,.6);--overlay-soft:rgba(0,0,0,.45);--overlay-badge:rgba(0,0,0,.55);--shadow-hover:none;--shadow-sm:none;--shadow-md:none;--shadow-lg:none;--lh-tight:1.4;--lh-body:1.7;--z-base:0;--z-raised:2;--z-sticky:10;--z-modal:30;--z-modal-top:40;--z-drawer:60;--z-nav:70;--z-lightbox:80;--z-toast:100}
+:root{color-scheme:dark;--bg-app:#0B0D12;--bg-surface:#2A2F3D;--bg-surface-hover:#2A2F3D;--bg-elevated:#333A4A;--bg-input:#1B1F28;--fg-primary:#EEEEEE;--fg-secondary:#E0E0E0;--fg-tertiary:#A9B1BF;--fg-inverse:#fff;--border-subtle:#3A4150;--border-default:#414A5C;--border-strong:transparent;--accent:#3BA7FF;--accent-hover:#5FB4FF;--accent-soft:#0E2A47;--state-success:#34C759;--state-warn:#C4A24A;--state-danger:#E06673;--danger-soft:rgba(224,102,115,.12);--state-info:#3D8BFD;--event-bg:rgba(61,139,253,.1);--event-fg:#a9c8ff;--sp-1:4px;--sp-2:8px;--sp-3:14px;--sp-4:18px;--sp-5:28px;--sp-6:36px;--sp-7:56px;--r-sm:10px;--r-md:14px;--r-card:28px;--r-lg:24px;--r-full:9999px;--font-sans:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;--font-mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace;--fs-xs:13px;--fs-sm:14px;--fs-md:15px;--fs-lg:17px;--fs-xl:24px;--t-instant:80ms;--t-fast:140ms;--t-base:220ms;--t-slow:360ms;--ease:cubic-bezier(.2,0,0,1);--overlay:rgba(0,0,0,.6);--overlay-soft:rgba(0,0,0,.45);--overlay-badge:rgba(0,0,0,.55);--shadow-hover:none;--shadow-sm:none;--shadow-md:none;--shadow-lg:none;--lh-tight:1.4;--lh-body:1.7;--z-base:0;--z-raised:2;--z-sticky:10;--z-modal:30;--z-modal-top:40;--z-drawer:60;--z-nav:70;--z-lightbox:80;--z-toast:100}
 [data-theme="light"]{color-scheme:light;--bg-app:#F2F4F7;--bg-surface:#FFFFFF;--bg-surface-hover:#ECEEF2;--bg-elevated:#FFFFFF;--bg-input:#F7F8FA;--fg-primary:#1A1D21;--fg-secondary:#5A6068;--fg-tertiary:#9E9E9E;--fg-inverse:#fff;--border-subtle:#E4E7EB;--border-default:transparent;--border-strong:transparent;--accent:#2E7BE8;--accent-hover:#1E6BD8;--accent-soft:rgba(61,139,253,.12);--state-success:#218739;--state-warn:#A57C1A;--state-danger:#C9424F;--danger-soft:rgba(201,66,79,.08);--state-info:#2E7BE8;--event-bg:rgba(46,123,232,.1);--event-fg:#1D5FB8}
 *{box-sizing:border-box;scrollbar-color:var(--border-strong) transparent}html,body{margin:0;min-height:100%;background:var(--bg-app);color:var(--fg-primary);font:var(--fs-md) var(--font-sans)}body{transition:background var(--t-base) var(--ease),color var(--t-base) var(--ease)}
 .shell{height:100vh;height:100dvh;display:grid;grid-template-columns:248px minmax(0,1fr) 320px;overflow:hidden}.side,.right{background:var(--bg-surface);border-color:var(--border-default)}.side{border-right:1px solid var(--border-default);padding:var(--sp-5) var(--sp-3);overflow:auto}.right{border-left:1px solid var(--border-default);padding:var(--sp-4);overflow:auto}.main{min-width:0;min-height:0;display:flex;flex-direction:column;background:var(--bg-app)}
@@ -1026,3 +1026,77 @@ html[data-bg="on"] .shell,html[data-bg="on"] .main,html[data-bg="on"] .top{backg
 /* 预览区无图时给占位背景，能看到拖点 */
 #bgPreviewWrap{background-color:var(--bg-surface)}
 #bgClear{-webkit-mask-size:100% 100%;mask-size:100% 100%;-webkit-mask-repeat:no-repeat;mask-repeat:no-repeat}
+
+/* ══════════ 可读性修复：对比度 / 选中态 / 触摸目标 ══════════ */
+
+/* 1) 统计与信息卡片：亮底 + 可见描边，数值用主文字色 */
+.stat,.download-summary>div,.download-item,.job,.m-card,.m-grid,.m-list{
+  background:var(--bg-surface-hover);
+  border:1px solid var(--border-subtle);
+}
+.num,.stat .num,.download-summary b{color:var(--fg-primary);font-weight:700}
+.stat span,.download-summary span{color:var(--fg-secondary)}
+
+/* 2) 选中态必须有足够对比：实心强调色 + 白字，而不是同色系深浅 */
+.right-tab.active{background:var(--accent);color:#fff;font-weight:600;border-color:var(--accent)}
+.mobile-nav button.active{color:#fff}
+.mobile-nav button.active svg.m-ico{color:#fff}
+.nav button.active{color:var(--accent)}
+.nav button.active span{color:var(--fg-primary)}
+
+/* 3) 进度条可见 */
+.stat-bar{height:7px;background:var(--border-default)}
+.media-progress,.download-progress{height:7px}
+
+/* 4) 输入框：加高到可靠触摸尺寸，避免误触跳走 */
+#destChat,.modal-box input,.m-row input[type=text],.m-row input[type=number]{
+  min-height:52px;
+  font-size:15px;
+  padding:14px 16px;
+  background:var(--bg-input);
+  border:1px solid var(--border-default);
+  color:var(--fg-primary);
+  border-radius:12px;
+}
+#destChat:focus,.modal-box input:focus{border-color:var(--accent)}
+
+/* 5) 「添加目的地」从文字链接变成明确的按钮 */
+#destChat + .button,.dest-add-btn{
+  min-height:50px;font-size:15px;font-weight:600;
+  background:var(--accent);border-color:var(--accent);color:#fff;border-radius:12px;
+}
+
+/* 6) 毛玻璃不要把整体压暗：提高不透明度保底 */
+[data-glass="on"] .stat,
+[data-glass="on"] .download-summary>div,
+[data-glass="on"] .download-item,
+[data-glass="on"] .job,
+[data-glass="on"] .m-card,
+[data-glass="on"] .m-grid,
+[data-glass="on"] .m-list,
+[data-glass="on"] .m-sources{
+  background:color-mix(in srgb, var(--bg-surface-hover) 84%, transparent);
+}
+
+/* ══════════ 对比度收官：按钮文字、选中态用可达标的配色 ══════════ */
+
+/* 亮蓝底上的白字只有 2.57:1。二选一：把底色压深到 5.7:1，或让文字转深色。
+   这里选"深底白字"——按钮在深色界面里更稳，也不用改文字颜色习惯。 */
+.button.primary,
+.dest-add-btn,
+.right-tab.active{
+  background:#1F63C8;
+  border-color:#1F63C8;
+  color:#FFFFFF;
+}
+.right-tab.active:hover{background:#2E7FE0;border-color:#2E7FE0;color:#fff}
+
+/* 底部导航选中项同理，渐变两端都压深 */
+.mobile-nav button.active{
+  background:linear-gradient(135deg,#1F63C8,#3A3FA8);
+  color:#fff;
+}
+
+/* 强调色作为"文字/图标"使用时保持原亮度（它配深底是 7:1，很好） */
+.right-tab{color:var(--fg-secondary)}
+.right-tab.active{color:#fff}
