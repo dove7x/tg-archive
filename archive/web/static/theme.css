@@ -787,3 +787,14 @@ button,a,.chip,.topic-chip,.link-domain,.source{touch-action:manipulation}
 .download-summary>div,.download-item,.job{padding:18px}
 .detail-head,.detail-body,.detail-section{padding:24px}
 .search{padding:14px 20px}
+
+/* ── 移动端「全部」页：内容分组改单列灰色矩形条 ── */
+.m-grid{display:flex;flex-direction:column;gap:8px}
+.m-cell{flex-direction:row;align-items:center;justify-content:flex-start;gap:12px;
+  min-height:54px;padding:0 16px;border-radius:14px;font-size:15px;text-align:left}
+.m-cell .m-ico{font-size:19px;flex:none;width:24px;text-align:center;color:var(--accent)}
+.m-cell:active{background:var(--bg-surface-hover)}
+/* 收紧页面内边距与分组间距 */
+.page-view{padding:14px 14px calc(72px + env(safe-area-inset-bottom,0px))}
+.m-group{margin:6px 0 14px}
+.m-group h2{margin:10px 4px 8px;font-size:13px}
