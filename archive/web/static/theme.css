@@ -822,3 +822,145 @@ button,a,.chip,.topic-chip,.link-domain,.source{touch-action:manipulation}
 .mobile-nav button.active{background:#0E2A47;color:#3BA7FF}
 .mobile-nav button.active .m-ico{color:#3BA7FF}
 .mobile-nav button .m-ico{color:#9E9E9E}
+
+/* ═══════ 内联线性图标（方案A：无 use 引用，WebView 全兼容）═══════ */
+svg.ic,svg.m-ico{flex:none;display:inline-block;vertical-align:middle}
+.nav button{display:flex;align-items:center;gap:10px}
+.nav button svg.ic{flex:none;color:var(--fg-secondary)}
+.nav button.active svg.ic{color:var(--accent)}
+.mobile-nav button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:52px}
+.mobile-nav button svg.m-ico{flex:none;color:var(--fg-tertiary)}
+.mobile-nav button.active svg.m-ico{color:var(--accent)}
+.m-cell,.m-row{display:flex;align-items:center;gap:12px}
+.m-cell svg.m-ico,.m-row svg.m-ico{flex:none;color:var(--fg-tertiary)}
+
+/* ══════════════ 外观定制：配色 / 毛玻璃 / 背景图 ══════════════ */
+
+/* 1. 主题切换按钮双图标显隐 */
+.theme-toggle .ic-sun{display:none}
+[data-theme="light"] .theme-toggle .ic-sun{display:inline-block}
+[data-theme="light"] .theme-toggle .ic-moon{display:none}
+
+/* 2. 配色预设（--accent 系列整体替换，其余仍走明度分层） */
+[data-palette="purple"]{--accent:#A78BFA;--accent-hover:#BFA6FF;--accent-soft:rgba(167,139,250,.18)}
+[data-palette="green"]{--accent:#34D399;--accent-hover:#5EE3AF;--accent-soft:rgba(52,211,153,.18)}
+[data-palette="orange"]{--accent:#FB923C;--accent-hover:#FFA969;--accent-soft:rgba(251,146,60,.18)}
+[data-palette="pink"]{--accent:#F472B6;--accent-hover:#FF97CB;--accent-soft:rgba(244,114,182,.18)}
+[data-palette="graphite"]{--accent:#9CA3AF;--accent-hover:#B7BDC8;--accent-soft:rgba(156,163,175,.18)}
+[data-theme="light"][data-palette="purple"]{--accent:#7C5CE0;--accent-hover:#6B4BD0;--accent-soft:rgba(124,92,224,.13)}
+[data-theme="light"][data-palette="green"]{--accent:#0E9F6E;--accent-hover:#0B8A5F;--accent-soft:rgba(14,159,110,.13)}
+[data-theme="light"][data-palette="orange"]{--accent:#D97014;--accent-hover:#C4630F;--accent-soft:rgba(217,112,20,.13)}
+[data-theme="light"][data-palette="pink"]{--accent:#DB2F86;--accent-hover:#C62775;--accent-soft:rgba(219,47,134,.13)}
+[data-theme="light"][data-palette="graphite"]{--accent:#4B5563;--accent-hover:#3D4653;--accent-soft:rgba(75,85,99,.12)}
+
+/* 3. 毛玻璃 */
+[data-glass="on"] body{background:transparent}
+[data-glass="on"] .side,[data-glass="on"] .right,[data-glass="on"] .top,[data-glass="on"] .mobile-nav,
+[data-glass="on"] .msg,[data-glass="on"] .modal-box,[data-glass="on"] .m-grid,[data-glass="on"] .m-list,
+[data-glass="on"] .m-card,[data-glass="on"] .stat,[data-glass="on"] .download-summary>div,
+[data-glass="on"] .download-item,[data-glass="on"] .detail-card,[data-glass="on"] .m-sources{
+  -webkit-backdrop-filter:blur(22px) saturate(180%);backdrop-filter:blur(22px) saturate(180%);
+  background:color-mix(in srgb, var(--bg-surface) 62%, transparent);
+}
+[data-glass="on"][data-theme="light"] .side,[data-glass="on"][data-theme="light"] .right,
+[data-glass="on"][data-theme="light"] .top,[data-glass="on"][data-theme="light"] .mobile-nav,
+[data-glass="on"][data-theme="light"] .msg,[data-glass="on"][data-theme="light"] .modal-box,
+[data-glass="on"][data-theme="light"] .m-grid,[data-glass="on"][data-theme="light"] .m-list,
+[data-glass="on"][data-theme="light"] .m-card,[data-glass="on"][data-theme="light"] .stat,
+[data-glass="on"][data-theme="light"] .download-summary>div,[data-glass="on"][data-theme="light"] .download-item,
+[data-glass="on"][data-theme="light"] .detail-card,[data-glass="on"][data-theme="light"] .m-sources{
+  background:color-mix(in srgb, var(--bg-surface) 74%, transparent);
+}
+
+/* 4. 自定义背景图 */
+body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
+  background-image:var(--bg-image,none);background-size:cover;background-position:center;background-repeat:no-repeat;
+  opacity:0;transition:opacity var(--t-base) var(--ease)}
+html[data-bg="on"] body::before{opacity:1}
+html[data-bg="on"] body{background:var(--bg-app)}
+html[data-bg="on"]::after{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
+  background:color-mix(in srgb, var(--bg-app) 70%, transparent)}
+html[data-glass="on"][data-bg="on"]::after{background:color-mix(in srgb, var(--bg-app) 52%, transparent)}
+
+/* 5. 配色圆点 */
+.pal-row{display:flex;gap:14px;flex-wrap:wrap;padding:4px 2px}
+.pal-dot{width:36px;height:36px;border-radius:50%;border:2px solid transparent;cursor:pointer;
+  background:var(--pal-color);transition:transform var(--t-fast) var(--ease)}
+.pal-dot.active{border-color:var(--fg-primary);transform:scale(1.1)}
+.pal-dot:active{transform:scale(.94)}
+
+/* ══════════ 双色配色方案 + 选中态渐变 ══════════ */
+[data-palette="blue-purple"]{--accent:#5B8CFF;--accent-hover:#7AA4FF;--accent-soft:rgba(91,140,255,.16);--accent-grad:linear-gradient(135deg,rgba(91,140,255,.20),rgba(167,139,250,.20))}
+[data-palette="cyan-green"]{--accent:#2CC8F0;--accent-hover:#55D4F4;--accent-soft:rgba(44,200,240,.16);--accent-grad:linear-gradient(135deg,rgba(44,200,240,.20),rgba(52,211,153,.20))}
+[data-palette="purple-pink"]{--accent:#A78BFA;--accent-hover:#C09CFF;--accent-soft:rgba(167,139,250,.16);--accent-grad:linear-gradient(135deg,rgba(167,139,250,.20),rgba(244,114,182,.20))}
+[data-palette="orange-gold"]{--accent:#FB923C;--accent-hover:#FFA969;--accent-soft:rgba(251,146,60,.16);--accent-grad:linear-gradient(135deg,rgba(251,146,60,.20),rgba(255,194,74,.20))}
+
+/* 浅色主题双色（主色加深） */
+[data-theme="light"][data-palette="blue-purple"]{--accent:#4A6FF0;--accent-hover:#3A58D0;--accent-soft:rgba(74,111,240,.14)}
+[data-theme="light"][data-palette="cyan-green"]{--accent:#0FA8C8;--accent-hover:#0B8BA6;--accent-soft:rgba(15,168,200,.14)}
+[data-theme="light"][data-palette="purple-pink"]{--accent:#8A5CE0;--accent-hover:#7547C8;--accent-soft:rgba(138,92,224,.14)}
+[data-theme="light"][data-palette="orange-gold"]{--accent:#E07C1F;--accent-hover:#C96814;--accent-soft:rgba(224,124,31,.14)}
+
+/* 选中态渐变（侧栏/列表/标签统一走 accent-grad，单色方案 fallback 到 accent-soft） */
+.nav button.active,.right-tab.active,.topic-chip.active,.topic-pill{background:var(--accent-grad,var(--accent-soft))}
+
+/* ══════════ 加强主色存在感 ══════════ */
+/* 品牌名 + 页面大标题用主色 */
+.brand{color:var(--accent)}
+.m-page-title{color:var(--accent)}
+/* 侧栏导航图标默认主色（不再灰） */
+.nav button svg.ic{color:var(--accent)}
+.nav button:not(.active){color:var(--fg-secondary)}
+.nav button.active{color:var(--accent)}
+/* 底部导航选中项：主色实心（双色则渐变）填充 + 白字白图标 */
+.mobile-nav button.active{background:linear-gradient(135deg,var(--accent),var(--accent-2,var(--accent)));color:#fff}
+.mobile-nav button.active svg.m-ico{color:#fff}
+/* 全部页主题行的标题也用主色点缀 */
+.m-group h2{color:var(--accent)}
+
+/* ══════════ 主色存在感加强 ══════════ */
+
+/* --accent-2 辅色（双色渐变用；单色方案 = 主色） */
+:root{--accent-2:#3BA7FF}
+[data-palette="purple"]{--accent-2:#A78BFA}
+[data-palette="green"]{--accent-2:#34D399}
+[data-palette="orange"]{--accent-2:#FB923C}
+[data-palette="pink"]{--accent-2:#F472B6}
+[data-palette="graphite"]{--accent-2:#9CA3AF}
+[data-palette="blue-purple"]{--accent-2:#A78BFA}
+[data-palette="cyan-green"]{--accent-2:#34D399}
+[data-palette="purple-pink"]{--accent-2:#F472B6}
+[data-palette="orange-gold"]{--accent-2:#FFC24A}
+
+/* 1. 品牌名 + 页面大标题：主色渐变文字 */
+.brand,.m-page-title{
+  background:linear-gradient(135deg,var(--accent),var(--accent-2));
+  -webkit-background-clip:text;background-clip:text;
+  -webkit-text-fill-color:transparent;color:transparent;
+}
+
+/* 2. 侧栏导航图标默认主色（选中/未选中都带主色，选中态加渐变底区分） */
+.nav button svg.ic{color:var(--accent);opacity:.9}
+.nav button span{color:var(--fg-secondary)}
+.nav button.active span{color:var(--fg-primary);font-weight:600}
+.nav button.active{background:var(--accent-grad,var(--accent-soft))}
+
+/* 3. 底部导航选中项：主色渐变填充（白字白图标） */
+.mobile-nav button.active{
+  background:linear-gradient(135deg,var(--accent),var(--accent-2));
+  color:#fff;border-radius:999px;
+}
+.mobile-nav button.active svg.m-ico,
+.mobile-nav button.active span{color:#fff}
+
+/* ══════════ 主题配色盘（自制，风格一致）══════════ */
+.pal-chip{flex:1;padding:9px;border-radius:999px;border:1px solid var(--border-default);
+  background:var(--bg-surface);color:var(--fg-secondary);font-size:13px;text-align:center;cursor:pointer}
+.pal-chip.on{border-color:var(--accent);color:var(--accent);background:var(--accent-soft)}
+input[type=range]{-webkit-appearance:none;appearance:none;flex:1;height:8px;border-radius:999px;
+  background:var(--bg-surface-hover);outline:none}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:22px;height:22px;
+  border-radius:50%;background:#fff;border:3px solid var(--accent);box-shadow:0 1px 5px rgba(0,0,0,.45);cursor:pointer}
+input[type=range]::-moz-range-thumb{width:20px;height:20px;border-radius:50%;background:#fff;border:3px solid var(--accent)}
+/* 色相条固定彩虹 */
+#hue{background:linear-gradient(to right,#f00 0%,#ff0 17%,#0f0 33%,#0ff 50%,#00f 67%,#f0f 83%,#f00 100%)}
