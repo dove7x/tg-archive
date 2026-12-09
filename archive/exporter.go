@@ -866,6 +866,20 @@ func (e *ChannelExporter) ExportMessages(ctx context.Context, msgs []store.Messa
 	if err != nil {
 		return err
 	}
+	// Forward pacing applies only when there is a destination to mirror to.
+	// A local-only archive returns above (ArchiveMode == "local"); this helper
+	// is also skipped when no destination accepts the post, so a backfill never
+	// pays the 3–8s delay unless it is actually forwarding something.
+	waitForward := func() error {
+		if d := forwardDelay(); d > 0 {
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-time.After(d):
+			}
+		}
+		return nil
+	}
 	// Tag routing: when a chat has rules, only the destinations whose tags
 	// match the message receive it. No rules at all keeps the old behaviour
 	// (every attached destination gets everything).
@@ -917,20 +931,39 @@ func (e *ChannelExporter) ExportMessages(ctx context.Context, msgs []store.Messa
 			groups[msg.GroupedID] = append(groups[msg.GroupedID], msg)
 			continue
 		}
+		var targets []store.Destination
 		for _, dest := range dests {
 			if dest.Kind == "telegram" && dest.ChatID.Valid && destAllows(msg, dest) {
-				recordErr(e.exportOne(ctx, msg, dest))
+				targets = append(targets, dest)
 			}
+		}
+		if len(targets) == 0 {
+			continue
+		}
+		if err := waitForward(); err != nil {
+			return err
+		}
+		for _, dest := range targets {
+			recordErr(e.exportOne(ctx, msg, dest))
 		}
 	}
 	for _, groupedID := range groupOrder {
+		if len(groups[groupedID]) == 0 {
+			continue
+		}
+		var gtargets []store.Destination
 		for _, dest := range dests {
-			if dest.Kind != "telegram" || !dest.ChatID.Valid {
-				continue
+			if dest.Kind == "telegram" && dest.ChatID.Valid && destAllows(groups[groupedID][0], dest) {
+				gtargets = append(gtargets, dest)
 			}
-			if len(groups[groupedID]) > 0 && !destAllows(groups[groupedID][0], dest) {
-				continue
-			}
+		}
+		if len(gtargets) == 0 {
+			continue
+		}
+		if err := waitForward(); err != nil {
+			return err
+		}
+		for _, dest := range gtargets {
 			if _, err := e.MirrorMediaGroup(ctx, MediaGroup{Messages: groups[groupedID], Destination: dest}); err != nil {
 				recordErr(err)
 			}
@@ -940,15 +973,9 @@ func (e *ChannelExporter) ExportMessages(ctx context.Context, msgs []store.Messa
 }
 
 func (e *ChannelExporter) ExportMessage(ctx context.Context, msg store.Message) error {
-	// Realtime path only: this is where a live archive would otherwise mirror
-	// every incoming post back to back.
-	if d := forwardDelay(); d > 0 {
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-time.After(d):
-		}
-	}
+	// The forward pause lives in ExportMessages, gated on actually having a
+	// destination to mirror to: a local-only archive backfills at full speed
+	// instead of crawling through a per-post 3–8s delay for nothing.
 	return e.ExportMessages(ctx, []store.Message{msg})
 }
 
