@@ -58,8 +58,10 @@ jobs:
           gomobile version
           ./android/build-aar.sh
 
-      - name: Build APK (debug, self-signed)
+      - name: Build APK (debug, fixed keystore)
         run: |
+          mkdir -p ~/.android
+          cp android/debug.keystore ~/.android/debug.keystore
           cd android
           ./gradlew --no-daemon assembleDebug
 
