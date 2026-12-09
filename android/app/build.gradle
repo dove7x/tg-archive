@@ -97,6 +97,21 @@ android {
     namespace 'com.tdl.archive.app'
 
     signingConfigs {
+        // Fixed debug key so consecutive builds can be installed over each
+        // other. AGP's implicit "~/.android/debug.keystore" is generated per
+        // run when it is missing or unusable, which made every CI build carry
+        // a different certificate and every upgrade fail with
+        // "package conflicts with an existing package".
+        debug {
+            storeFile file("$rootDir/debug.keystore")
+            storePassword 'android'
+            keyAlias 'androiddebugkey'
+            keyPassword 'android'
+            enableV1Signing false
+            enableV2Signing true
+            enableV3Signing true
+            enableV4Signing false
+        }
         release {
             if (hasReleaseKey) {
                 storeFile file(signingProps.getProperty('storeFile'))
@@ -146,6 +161,9 @@ android {
     }
 
     buildTypes {
+        debug {
+            signingConfig signingConfigs.debug
+        }
         release {
             minifyEnabled false
             // Always the vendor key: the task-graph guard above refuses to run
