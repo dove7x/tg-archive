@@ -413,14 +413,37 @@ func (e *ChannelExporter) MirrorMediaGroup(ctx context.Context, group MediaGroup
 // reliable way to notice "this is already there" is to compare content. Text
 // is normalised (whitespace collapsed, lowercased) and combined with the media
 // shape, because the same caption over different media is a different post.
-func contentFingerprint(text, caption, mediaType string, mediaSize int64) string {
-	raw := strings.ToLower(strings.TrimSpace(text + "\n" + caption))
+func contentFingerprint(text, caption, mediaKind string) string {
+	raw := strings.ToLower(strings.TrimSpace(text + " " + caption))
 	raw = strings.Join(strings.Fields(raw), " ")
-	if raw == "" && mediaType == "" {
+	kind := normalizeMediaKind(mediaKind)
+	if raw == "" && kind == "" {
 		return ""
 	}
-	sum := sha256.Sum256([]byte(fmt.Sprintf("%s|%d|%s", raw, mediaSize, mediaType)))
+	sum := sha256.Sum256([]byte(raw + "|" + kind))
 	return hex.EncodeToString(sum[:])
+}
+
+// normalizeMediaKind collapses the two vocabularies this codebase uses for
+// media: the ingest side stores image/video/file/audio, the MTProto read side
+// sees MessageMediaPhoto and Documents. Fingerprints are compared across those
+// two views, so they must agree on one spelling or nothing ever matches.
+func normalizeMediaKind(k string) string {
+	switch strings.ToLower(k) {
+	case "image", "photo":
+		return "photo"
+	case "video":
+		return "video"
+	case "audio", "voice", "music":
+		return "audio"
+	case "file", "doc", "document":
+		return "file"
+	case "sticker":
+		return "sticker"
+	case "":
+		return ""
+	}
+	return "other"
 }
 
 // SyncDestinationFingerprints indexes what a destination already contains so a
@@ -459,8 +482,7 @@ func (e *ChannelExporter) SyncDestinationFingerprints(ctx context.Context, desti
 			if !ok {
 				continue
 			}
-			mt, size := mediaShape(msg)
-			if fp := contentFingerprint(msg.Message, "", mt, size); fp != "" {
+			if fp := contentFingerprint(msg.Message, "", messageMediaKind(msg)); fp != "" {
 				fps = append(fps, fp)
 			}
 			if msg.ID < offsetID || offsetID == 0 {
@@ -477,26 +499,44 @@ func (e *ChannelExporter) SyncDestinationFingerprints(ctx context.Context, desti
 	return len(fps), nil
 }
 
-// mediaShape extracts a stable (type, size) pair for fingerprinting.
-func mediaShape(m *tg.Message) (string, int64) {
+// mediaKind names the media of a message in the same vocabulary the ingest
+// side stores, so a fingerprint computed here matches one computed from the
+// archive row.
+func messageMediaKind(m *tg.Message) string {
 	media, ok := m.GetMedia()
 	if !ok {
-		return "", 0
+		return ""
 	}
 	switch v := media.(type) {
 	case *tg.MessageMediaPhoto:
-		return "photo", 0
+		return "photo"
 	case *tg.MessageMediaDocument:
 		doc, ok := v.GetDocument()
 		if !ok {
-			return "doc", 0
+			return "file"
 		}
-		switch d := doc.(type) {
-		case *tg.Document:
-			return "doc", d.Size
+		if d, ok := doc.(*tg.Document); ok {
+			for _, attr := range d.Attributes {
+				switch a := attr.(type) {
+				case *tg.DocumentAttributeVideo:
+					_ = a
+					return "video"
+				case *tg.DocumentAttributeAudio:
+					return "audio"
+				case *tg.DocumentAttributeSticker:
+					return "sticker"
+				}
+			}
+			if strings.HasPrefix(d.MimeType, "video/") {
+				return "video"
+			}
+			if strings.HasPrefix(d.MimeType, "audio/") {
+				return "audio"
+			}
 		}
+		return "file"
 	}
-	return "media", 0
+	return "other"
 }
 
 // topicFor picks the forum topic a post belongs in for one destination.
@@ -590,7 +630,7 @@ func (e *ChannelExporter) exportOne(ctx context.Context, msg store.Message, dest
 
 	// Skip content the destination already holds: a hand-posted copy carries no
 	// source marker, so it can only be recognised by what it says.
-	if fp := contentFingerprint(view.Text, view.Caption, view.MediaType, view.MediaSize); fp != "" {
+	if fp := contentFingerprint(view.Text, view.Caption, view.MediaType); fp != "" {
 		if dup, derr := e.Store.HasDestinationFingerprint(ctx, dest.ID, fp); derr == nil && dup {
 			// Record it as exported so the next pass does not re-check it.
 			return e.Store.MarkExport(ctx, row, dest.ID, 0, nil)

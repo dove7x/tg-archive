@@ -1,0 +1,62 @@
+package store
+
+import "testing"
+
+func TestSplitTopicKeywords(t *testing.T) {
+	cases := []struct {
+		title string
+		want  []string
+	}{
+		{"网红/秀人/模特/写真/COS", []string{"网红", "秀人", "模特", "写真", "cos"}},
+		{"日本/素人/fc2/无码", []string{"日本", "素人", "fc2", "无码"}},
+		{"网红，主播、舞蹈", []string{"网红", "主播", "舞蹈"}},
+		{"#话题 单个词", []string{"话题", "单个词"}},
+		{"", nil},
+		{"///", nil},
+		{"重复/重复/重复", []string{"重复"}},
+	}
+	for _, c := range cases {
+		got := SplitTopicKeywords(c.title)
+		if len(got) != len(c.want) {
+			t.Fatalf("SplitTopicKeywords(%q) = %v, want %v", c.title, got, c.want)
+		}
+		for i := range got {
+			if got[i] != c.want[i] {
+				t.Fatalf("SplitTopicKeywords(%q)[%d] = %q, want %q", c.title, i, got[i], c.want[i])
+			}
+		}
+	}
+}
+
+func TestPickTopicLongestKeywordWins(t *testing.T) {
+	// Two topics share the broad word 网红; a post tagged 福利姬 must land in the
+	// specific topic, not whichever is listed first.
+	topics := []DestinationTopic{
+		{TopicID: 10, Title: "网红/秀人/模特/写真/COS", Keywords: SplitTopicKeywords("网红/秀人/模特/写真/COS")},
+		{TopicID: 20, Title: "网红/福利姬/抖音风/推特", Keywords: SplitTopicKeywords("网红/福利姬/抖音风/推特")},
+	}
+	if got := PickTopic(topics, []string{"福利姬"}, "新片 #福利姬"); got != 20 {
+		t.Fatalf("expected topic 20 for #福利姬, got %d", got)
+	}
+	if got := PickTopic(topics, []string{"写真"}, "#写真"); got != 10 {
+		t.Fatalf("expected topic 10 for #写真, got %d", got)
+	}
+	// Broad tag alone is ambiguous; deterministic result means "some topic", not 0.
+	if got := PickTopic(topics, []string{"网红"}, "网红合集"); got == 0 {
+		t.Fatalf("broad tag should still match a topic")
+	}
+	// No hashtag and no keyword in text: General.
+	if got := PickTopic(topics, nil, "完全无关的内容"); got != 0 {
+		t.Fatalf("expected General (0) for unrelated text, got %d", got)
+	}
+	// Text matching works without hashtags too.
+	if got := PickTopic(topics, nil, "这本写真集不错"); got != 10 {
+		t.Fatalf("expected text match to topic 10, got %d", got)
+	}
+}
+
+func TestPickTopicEmpty(t *testing.T) {
+	if got := PickTopic(nil, []string{"x"}, "x"); got != 0 {
+		t.Fatalf("no topics must yield 0 (General), got %d", got)
+	}
+}
