@@ -991,3 +991,38 @@ html[data-bg="on"] .top{background:transparent}
   backdrop-filter:blur(var(--glass-blur)) saturate(180%);
 }
 #blurRange{background:linear-gradient(to right,var(--bg-surface-hover),var(--accent))}
+
+/* ══════════ 背景图分层模糊（模糊层 + 清晰层 + 遮罩层）══════════ */
+#bgBlur,#bgClear{position:fixed;inset:0;z-index:-1;pointer-events:none;
+  background-image:var(--bg-image,none);background-size:cover;background-position:center;background-repeat:no-repeat;
+  opacity:0;transition:opacity var(--t-base) var(--ease)}
+#bgScrim{position:fixed;inset:0;z-index:-1;pointer-events:none;
+  background:color-mix(in srgb,var(--bg-app) 58%,transparent);opacity:0}
+html[data-bg="on"] #bgBlur,html[data-bg="on"] #bgClear,html[data-bg="on"] #bgScrim{opacity:1}
+#bgBlur{filter:blur(var(--bg-blur,0px))}
+#bgClear{-webkit-mask-image:var(--clear-mask,none);mask-image:var(--clear-mask,none)}
+html[data-bgshape="off"] #bgBlur{display:none}
+html[data-bg="on"] body{background:transparent;background-image:none}
+html[data-bg="on"] .shell,html[data-bg="on"] .main,html[data-bg="on"] .top{background:transparent}
+
+/* ══════════ 背景分层：模糊层 + 清晰层 + 遮罩层（区域模糊）══════════ */
+#bgBlur,#bgClear{position:fixed;inset:0;z-index:-1;pointer-events:none;
+  background-image:var(--bg-image,none);background-size:cover;background-position:center;background-repeat:no-repeat;opacity:0}
+#bgScrim{position:fixed;inset:0;z-index:-1;pointer-events:none;
+  background:color-mix(in srgb,var(--bg-app) 58%,transparent);opacity:0}
+html[data-bg="on"] #bgBlur,html[data-bg="on"] #bgClear,html[data-bg="on"] #bgScrim{opacity:1}
+#bgBlur{filter:blur(var(--bg-blur,0px))}
+#bgClear{-webkit-mask-image:var(--clear-mask,none);mask-image:var(--clear-mask,none)}
+html[data-bgshape="off"] #bgBlur{display:none}
+html[data-bg="on"] body{background:transparent;background-image:none}
+html[data-bg="on"] .shell,html[data-bg="on"] .main,html[data-bg="on"] .top{background:transparent}
+#bgBlurRange{background:linear-gradient(to right,var(--bg-surface-hover),var(--accent))}
+#bgBlurRange{width:100%}
+#bgPosX,#bgPosY{width:100%}
+#bgSizeRange{width:100%}
+
+/* 修复：渐变 clip text 在部分 WebView 不可靠，标题回退纯色 */
+.brand,.m-page-title{background:none;-webkit-text-fill-color:var(--accent);color:var(--accent)}
+/* 预览区无图时给占位背景，能看到拖点 */
+#bgPreviewWrap{background-color:var(--bg-surface)}
+#bgClear{-webkit-mask-size:100% 100%;mask-size:100% 100%;-webkit-mask-repeat:no-repeat;mask-repeat:no-repeat}
