@@ -964,3 +964,30 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;
 input[type=range]::-moz-range-thumb{width:20px;height:20px;border-radius:50%;background:#fff;border:3px solid var(--accent)}
 /* 色相条固定彩虹 */
 #hue{background:linear-gradient(to right,#f00 0%,#ff0 17%,#0f0 33%,#0ff 50%,#00f 67%,#f0f 83%,#f00 100%)}
+
+/* ══════════ 背景图修复：body 直接承载 + 内容区透明 ══════════ */
+html[data-bg="on"] body::before{display:none}
+html[data-bg="on"]::after{display:none}
+html[data-bg="on"] body{
+  background-color:var(--bg-app);
+  background-image:
+    linear-gradient(color-mix(in srgb,var(--bg-app) 55%,transparent), color-mix(in srgb,var(--bg-app) 55%,transparent)),
+    var(--bg-image,none);
+  background-size:cover,cover;
+  background-position:center,center;
+  background-repeat:no-repeat,no-repeat;
+}
+html[data-bg="on"] .shell,
+html[data-bg="on"] .main,
+html[data-bg="on"] .top{background:transparent}
+
+/* ══════════ 模糊强度可调 ══════════ */
+:root{--glass-blur:22px}
+[data-glass="on"] .side,[data-glass="on"] .right,[data-glass="on"] .top,[data-glass="on"] .mobile-nav,
+[data-glass="on"] .msg,[data-glass="on"] .modal-box,[data-glass="on"] .m-grid,[data-glass="on"] .m-list,
+[data-glass="on"] .m-card,[data-glass="on"] .stat,[data-glass="on"] .download-summary>div,
+[data-glass="on"] .download-item,[data-glass="on"] .detail-card,[data-glass="on"] .m-sources{
+  -webkit-backdrop-filter:blur(var(--glass-blur)) saturate(180%);
+  backdrop-filter:blur(var(--glass-blur)) saturate(180%);
+}
+#blurRange{background:linear-gradient(to right,var(--bg-surface-hover),var(--accent))}
