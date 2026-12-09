@@ -32,6 +32,7 @@ jobs:
         uses: actions/setup-go@v5
         with:
           go-version: '1.26.x'
+          cache: false
 
       - name: Point Gradle at official distribution (GitHub runner is overseas)
         run: |
@@ -52,6 +53,7 @@ jobs:
         run: |
           export GOWORK=off
           export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018"
+          go clean -cache
           go install golang.org/x/mobile/cmd/gomobile@latest
           export PATH="$PATH:$(go env GOPATH)/bin"
           gomobile init
