@@ -168,7 +168,7 @@ func (c *Collector) Backfill(ctx context.Context, rt *Runtime, t store.Target, o
 		if err := c.Store.RefreshMetadata(ctx, m); err != nil {
 			return n, err
 		}
-		if meta, ok := store.MediaInfo(msg); ok && t.ArchiveMedia && (t.DownloadMedia || t.ArchiveMode == "both") {
+		if meta, ok := store.MediaInfo(msg); ok && t.ArchiveMedia && t.DownloadMedia {
 			// A failed media-row write must not be silently swallowed: otherwise
 			// the message is archived but its download can never be discovered by
 			// the media queue, creating a permanent data-integrity hole.
@@ -332,7 +332,7 @@ func (c *Collector) SaveUpdateGroup(ctx context.Context, e tg.Entities, messages
 			if err := c.Store.RefreshMetadata(ctx, x); err != nil {
 				return err
 			}
-			if meta, ok := store.MediaInfo(m); ok && t.ArchiveMedia && (t.DownloadMedia || t.ArchiveMode == "both") {
+			if meta, ok := store.MediaInfo(m); ok && t.ArchiveMedia && t.DownloadMedia {
 				if err := c.Store.EnsureMedia(ctx, x, meta); err != nil {
 					return err
 				}
@@ -404,7 +404,7 @@ func (c *Collector) SaveUpdate(ctx context.Context, e tg.Entities, m *tg.Message
 	if err := c.Store.RefreshMetadata(ctx, x); err != nil {
 		return err
 	}
-	if meta, ok := store.MediaInfo(m); ok && t.ArchiveMedia && (t.DownloadMedia || t.ArchiveMode == "both") {
+	if meta, ok := store.MediaInfo(m); ok && t.ArchiveMedia && t.DownloadMedia {
 		if err := c.Store.EnsureMedia(ctx, x, meta); err != nil {
 			return err
 		}
@@ -553,7 +553,7 @@ func (c *Collector) hasTelegramDestination(ctx context.Context) bool {
 //
 // Each URL lands as its own media row, so one post can carry several.
 func (c *Collector) ensureLinkMedia(ctx context.Context, m store.Message, msg *tg.Message, t store.Target) error {
-	if !t.ArchiveMedia || (!t.DownloadMedia && t.ArchiveMode != "both") {
+	if !t.ArchiveMedia || !t.DownloadMedia {
 		return nil
 	}
 	for _, meta := range store.LinkMedias(msg) {

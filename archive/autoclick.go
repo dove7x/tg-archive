@@ -699,7 +699,7 @@ func (a *AutoClicker) fetchLinkedMessage(ctx context.Context, rt *Runtime, x sto
 				first = fx
 			}
 		}
-		if tErr == nil && t.ArchiveMedia && (t.DownloadMedia || t.ArchiveMode == "both") {
+		if tErr == nil && t.ArchiveMedia && t.DownloadMedia {
 			if meta, ok := store.MediaInfo(fm); ok {
 				_ = a.Store.EnsureMedia(ctx, fx, meta)
 			}
