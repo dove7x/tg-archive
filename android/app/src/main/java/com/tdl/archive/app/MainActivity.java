@@ -34,6 +34,7 @@ import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
+import android.webkit.ValueCallback;
 import android.webkit.WebViewClient;
 import android.widget.Button;
 import android.widget.EditText;
@@ -73,6 +74,8 @@ public class MainActivity extends Activity {
     private static final long WAIT_TIMEOUT_MS = 60_000L;
     private static final long POLL_INTERVAL_MS = 250L;
     private static final int REQ_NOTIFICATIONS = 41;
+    private static final int REQ_FILE_CHOOSER = 100;
+    private ValueCallback<Uri[]> mFilePathCallback;
 
     /**
      * 导出/媒体下载的上限。回环服务是自己人，但文件来自 Telegram 云端，
@@ -121,6 +124,22 @@ public class MainActivity extends Activity {
     private View insetShell;
 
     @Override
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        if (requestCode == REQ_FILE_CHOOSER) {
+            if (mFilePathCallback != null) {
+                Uri[] results = null;
+                if (resultCode == RESULT_OK && data != null && data.getData() != null) {
+                    results = new Uri[]{data.getData()};
+                }
+                mFilePathCallback.onReceiveValue(results);
+                mFilePathCallback = null;
+            }
+            return;
+        }
+        super.onActivityResult(requestCode, resultCode, data);
+    }
+
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         installJavaCrashLog();
@@ -429,6 +448,27 @@ public class MainActivity extends Activity {
             public boolean onJsPrompt(WebView v, String url, String message,
                                       String defaultValue, JsPromptResult result) {
                 return showJsDialog(message, defaultValue, result, true);
+            }
+
+            @Override
+            public boolean onShowFileChooser(WebView webView, ValueCallback<Uri[]> filePathCallback,
+                                             FileChooserParams fileChooserParams) {
+                if (mFilePathCallback != null) {
+                    mFilePathCallback.onReceiveValue(null);
+                }
+                mFilePathCallback = filePathCallback;
+                Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
+                intent.addCategory(Intent.CATEGORY_OPENABLE);
+                intent.setType(fileChooserParams != null && fileChooserParams.getAcceptTypes().length > 0
+                        ? fileChooserParams.getAcceptTypes()[0] : "*/*");
+                try {
+                    startActivityForResult(Intent.createChooser(intent, "选择文件"), REQ_FILE_CHOOSER);
+                } catch (Exception e) {
+                    mFilePathCallback = null;
+                    Toast.makeText(MainActivity.this, "无法打开文件选择器", Toast.LENGTH_SHORT).show();
+                    return false;
+                }
+                return true;
             }
         });
         web.setLayoutParams(new FrameLayout.LayoutParams(
