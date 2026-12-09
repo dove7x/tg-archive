@@ -678,6 +678,30 @@ function clearBg(){
   var i=$("#bgFile");if(i)i.value="";toast("背景已清除");
 }
 function openTheme(){openPage("theme")}
+async function syncDedupe(id){
+  var box=document.getElementById("ddp"+id);
+  if(box)box.textContent="扫描目标群已有内容中…（条数越多越慢）";
+  try{
+    var r=await fetch("/api/destinations/dedupe",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({destination_id:id,limit:1000})});
+    var d=await r.json().catch(function(){return {}});
+    if(!r.ok){if(box)box.textContent="失败: "+(d.error||r.status);return}
+    if(box)box.textContent="已建索引 "+(d.indexed||0)+" 条，之后的转发会自动跳过重复内容";
+  }catch(e){if(box)box.textContent="请求失败"}
+}
+async function syncTopics(id){
+  var box=document.getElementById("dtp"+id);
+  if(box)box.textContent="读取话题中…";
+  try{
+    var r=await fetch("/api/destinations/topics",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({destination_id:id})});
+    var d=await r.json().catch(function(){return {}});
+    if(!r.ok){if(box)box.textContent="失败: "+(d.error||r.status);return}
+    var ts=d.topics||[];
+    if(!ts.length){if(box)box.textContent="这个话题群没有话题，或该群不是论坛群";return}
+    if(box)box.innerHTML="已同步 "+ts.length+" 个话题：<br>"+ts.map(function(t){
+      return esc(t.title)+" <span style=\"opacity:.6\">("+t.keywords.join(" / ")+")</span>";
+    }).join("<br>");
+  }catch(e){if(box)box.textContent="请求失败"}
+}
 function openBgBlur(){openPage("bgblur")}
 function applyBg(){toast("背景模糊已应用");goBackPage()}
 function closeBgBlur(){goBackPage()}
@@ -982,7 +1006,7 @@ function renderSources(ts){
   var b=$("#mSources");if(b)b.innerHTML=sourceListHTML(ts,true);
 }
 function pickMobile(id,el){pick(id,el);mobileNav("messages")}
-async function load(){let s=await fetch("/api/metrics").then(r=>r.json()).catch(()=>null);if(s)renderStats(s);$("#footerHost").textContent="· "+location.host;let ts=await fetch("/api/targets").then(r=>r.json()).catch(()=>[]);if(!Array.isArray(ts))ts=[];state.targets=ts;renderSources(ts);let ds=await fetch("/api/destinations").then(r=>r.json()).catch(()=>[]);if(!Array.isArray(ds))ds=[];$("#destinations").innerHTML=ds.length?ds.map(function(x){var id=x.ID,nm=x.Name;var opts='<option value="">选择要转发的监控源…</option>'+(state.targets||[]).map(function(t){return '<option value="'+t.ChatID+'">'+esc(t.Username||String(t.ChatID))+'</option>'}).join("");return '<div class="download-item mb-2"><b>'+esc(nm)+'</b><div class="muted">'+(x.Enabled?"已启用":"已停用")+' · '+esc(x.Kind)+' · id '+id+'</div><select class="w-full mt-2" id="dsrc'+id+'">'+opts+'</select><input type="text" class="w-full mt-2" id="dtag'+id+'" placeholder="只转发这些标签（逗号分隔，如 电影,音乐；空=全部）"><button class="button block mt-2" onclick="attachDest('+id+',document.getElementById(\'dsrc'+id+'\'),document.getElementById(\'dtag'+id+'\'))">绑定并开始转发</button></div>'}).join(""):'<div class="download-empty">还没有目的地，先在上面添加一个私密群/频道</div>';refresh();loadAuth();loadJobs()}async function createDest(){
+async function load(){let s=await fetch("/api/metrics").then(r=>r.json()).catch(()=>null);if(s)renderStats(s);$("#footerHost").textContent="· "+location.host;let ts=await fetch("/api/targets").then(r=>r.json()).catch(()=>[]);if(!Array.isArray(ts))ts=[];state.targets=ts;renderSources(ts);let ds=await fetch("/api/destinations").then(r=>r.json()).catch(()=>[]);if(!Array.isArray(ds))ds=[];$("#destinations").innerHTML=ds.length?ds.map(function(x){var id=x.ID,nm=x.Name;var opts='<option value="">选择要转发的监控源…</option>'+(state.targets||[]).map(function(t){return '<option value="'+t.ChatID+'">'+esc(t.Username||String(t.ChatID))+'</option>'}).join("");return '<div class="download-item mb-2"><b>'+esc(nm)+'</b><div class="muted">'+(x.Enabled?"已启用":"已停用")+' · '+esc(x.Kind)+' · id '+id+'</div><select class="w-full mt-2" id="dsrc'+id+'">'+opts+'</select><input type="text" class="w-full mt-2" id="dtag'+id+'" placeholder="只转发这些标签（逗号分隔，如 电影,音乐；空=全部）"><button class="button block mt-2" onclick="attachDest('+id+',document.getElementById(\'dsrc'+id+'\'),document.getElementById(\'dtag'+id+'\'))">绑定并开始转发</button><button class="button block mt-2" onclick="syncTopics('+id+')">同步话题（按标签分到话题）</button><div class="download-meta" id="dtp'+id+'"></div><button class="button block mt-2" onclick="syncDedupe('+id+')">扫描已有内容（去重）</button><div class="download-meta" id="ddp'+id+'"></div></div>'}).join(""):'<div class="download-empty">还没有目的地，先在上面添加一个私密群/频道</div>';refresh();loadAuth();loadJobs()}async function createDest(){
   var el=$("#destChat"),v=(el&&el.value||"").trim();
   if(!v){toast("填 @用户名 或 t.me 链接");return}
   var msg=$("#destMsg");if(msg)msg.textContent="解析中…";

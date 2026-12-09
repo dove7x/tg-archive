@@ -51,6 +51,27 @@ CREATE TABLE IF NOT EXISTS destination_tag_rules (
  created_at INTEGER NOT NULL,
  PRIMARY KEY(target_chat_id,destination_id,tag)
 );
+-- Forum topics of a destination supergroup. topic_id is the top message id of
+-- the topic, which forwardMessages takes as TopMsgID. keywords_json holds the
+-- title split into matchable terms ("网红/秀人/写真" -> 网红,秀人,写真).
+-- Content fingerprints of what a destination already holds, so a mirror does
+-- not repost material the operator put there by hand. fp is a hash of the
+-- normalised text plus media shape; it is intentionally content-based, not
+-- id-based, because hand-posted messages carry no source marker.
+CREATE TABLE IF NOT EXISTS destination_fingerprints (
+ destination_id INTEGER NOT NULL,
+ fp TEXT NOT NULL,
+ created_at INTEGER NOT NULL,
+ PRIMARY KEY(destination_id,fp)
+);
+CREATE TABLE IF NOT EXISTS destination_topics (
+ destination_id INTEGER NOT NULL,
+ topic_id INTEGER NOT NULL,
+ title TEXT NOT NULL,
+ keywords_json TEXT NOT NULL,
+ updated_at INTEGER NOT NULL,
+ PRIMARY KEY(destination_id,topic_id)
+);
 CREATE INDEX IF NOT EXISTS idx_messages_chat_reply_top ON messages(chat_id,reply_to_top_id);
 
 CREATE TABLE IF NOT EXISTS message_edits (

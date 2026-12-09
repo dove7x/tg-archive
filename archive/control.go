@@ -766,6 +766,43 @@ func (c *Controller) AddDestination(chat string) (*store.Destination, error) {
 	return &store.Destination{ID: did, Name: name, Kind: "telegram", ChatID: sql.NullInt64{Int64: id, Valid: true}, Enabled: true, Mode: "telegram"}, nil
 }
 
+// SyncDestinationTopics refreshes the cached forum topics of a destination.
+// Routing by hashtag needs the topic ids the server assigns, which only exist
+// after the destination group is read once.
+func (c *Controller) SyncDestinationTopics(destinationID int64) (int, error) {
+	_, col, err := c.runtimeForOps()
+	if err != nil {
+		return 0, err
+	}
+	if col == nil || col.Exporter == nil || col.Exporter.channel == nil {
+		return 0, errors.New("exporter not ready")
+	}
+	return col.Exporter.channel.SyncDestinationTopics(c.ctx, destinationID)
+}
+
+// SyncDestinationFingerprints indexes what a destination already holds so the
+// mirror can skip material the operator posted by hand.
+func (c *Controller) SyncDestinationFingerprints(destinationID int64, limit int) (int, error) {
+	_, col, err := c.runtimeForOps()
+	if err != nil {
+		return 0, err
+	}
+	if col == nil || col.Exporter == nil || col.Exporter.channel == nil {
+		return 0, errors.New("exporter not ready")
+	}
+	return col.Exporter.channel.SyncDestinationFingerprints(c.ctx, destinationID, limit)
+}
+
+// CountDestinationFingerprints reports the cached fingerprint count.
+func (c *Controller) CountDestinationFingerprints(destinationID int64) (int, error) {
+	return c.Store.CountDestinationFingerprints(c.ctx, destinationID)
+}
+
+// DestinationTopics lists the cached topics of one destination.
+func (c *Controller) DestinationTopics(destinationID int64) ([]store.DestinationTopic, error) {
+	return c.Store.DestinationTopics(c.ctx, destinationID)
+}
+
 // AttachDestination mirrors one monitored chat into a destination.
 //
 // Binding a destination is the point where "archive locally" turns into "also

@@ -1,0 +1,173 @@
+package store
+
+import (
+	"context"
+	"encoding/json"
+	"strings"
+	"time"
+)
+
+// DestinationTopic is one forum topic of a destination supergroup.
+//
+// TopicID is the top-message id of the topic, which messages.forwardMessages
+// takes as TopMsgID; Keywords is the title split into matchable terms.
+type DestinationTopic struct {
+	TopicID  int      `json:"topic_id"`
+	Title    string   `json:"title"`
+	Keywords []string `json:"keywords"`
+}
+
+// SplitTopicKeywords turns a topic title into matchable terms.
+//
+// Operators name topics like "网红/秀人/模特/写真/COS", so the separators are
+// the meaningful part: splitting on them yields the tags a post would carry.
+func SplitTopicKeywords(title string) []string {
+	f := func(r rune) bool {
+		switch r {
+		case '/', '\\', '|', '、', '，', ',', ';', '；', '·', '•', ' ', '\u3000', '+', '＆', '&':
+			return true
+		}
+		return false
+	}
+	seen := map[string]bool{}
+	var out []string
+	for _, part := range strings.FieldsFunc(title, f) {
+		k := strings.ToLower(strings.TrimSpace(part))
+		k = strings.TrimPrefix(k, "#")
+		if k == "" || seen[k] {
+			continue
+		}
+		seen[k] = true
+		out = append(out, k)
+	}
+	return out
+}
+
+// ReplaceDestinationTopics overwrites the cached topic list of one destination.
+func (s *Store) ReplaceDestinationTopics(ctx context.Context, destinationID int64, topics []DestinationTopic) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.ExecContext(ctx, `DELETE FROM destination_topics WHERE destination_id=?`, destinationID); err != nil {
+		return err
+	}
+	now := time.Now().Unix()
+	for _, t := range topics {
+		kw, _ := json.Marshal(t.Keywords)
+		if _, err := tx.ExecContext(ctx,
+			`INSERT OR REPLACE INTO destination_topics(destination_id,topic_id,title,keywords_json,updated_at) VALUES(?,?,?,?,?)`,
+			destinationID, t.TopicID, t.Title, string(kw), now); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
+// DestinationTopics lists the cached topics of one destination.
+func (s *Store) DestinationTopics(ctx context.Context, destinationID int64) ([]DestinationTopic, error) {
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT topic_id,title,keywords_json FROM destination_topics WHERE destination_id=? ORDER BY topic_id`, destinationID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []DestinationTopic
+	for rows.Next() {
+		var t DestinationTopic
+		var kw string
+		if err := rows.Scan(&t.TopicID, &t.Title, &kw); err != nil {
+			return nil, err
+		}
+		_ = json.Unmarshal([]byte(kw), &t.Keywords)
+		out = append(out, t)
+	}
+	return out, rows.Err()
+}
+
+// PickTopic chooses the forum topic a post belongs in.
+//
+// Matching is deliberately "longest keyword wins": operator topics share broad
+// words (several start with 网红), so a post tagged #福利姬 must land in
+// "网红/福利姬/抖音风/推特" rather than whichever broad topic is listed first.
+// It returns 0 when nothing matches, which means "post to General".
+func PickTopic(topics []DestinationTopic, tags []string, text string) int {
+	if len(topics) == 0 {
+		return 0
+	}
+	lower := strings.ToLower(text)
+	best, bestLen := 0, 0
+	for _, t := range topics {
+		for _, kw := range t.Keywords {
+			if kw == "" {
+				continue
+			}
+			hit := false
+			for _, tag := range tags {
+				if tag == kw {
+					hit = true
+					break
+				}
+			}
+			if !hit && len([]rune(kw)) >= 2 {
+				hit = strings.Contains(lower, kw)
+			}
+			// A hit on the longest keyword is the most specific one; ties keep
+			// the earlier topic so the choice stays deterministic.
+			if hit && len([]rune(kw)) > bestLen {
+				best, bestLen = t.TopicID, len([]rune(kw))
+			}
+		}
+	}
+	return best
+}
+// ReplaceDestinationFingerprints stores the content fingerprints a destination
+// already holds. Replaced wholesale: the scan is authoritative for the sample
+// window it read.
+func (s *Store) ReplaceDestinationFingerprints(ctx context.Context, destinationID int64, fps []string) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.ExecContext(ctx, `DELETE FROM destination_fingerprints WHERE destination_id=?`, destinationID); err != nil {
+		return err
+	}
+	now := time.Now().Unix()
+	for _, fp := range fps {
+		if fp == "" {
+			continue
+		}
+		if _, err := tx.ExecContext(ctx,
+			`INSERT OR IGNORE INTO destination_fingerprints(destination_id,fp,created_at) VALUES(?,?,?)`,
+			destinationID, fp, now); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
+// HasDestinationFingerprint reports whether the destination already holds this
+// exact content.
+func (s *Store) HasDestinationFingerprint(ctx context.Context, destinationID int64, fp string) (bool, error) {
+	if fp == "" {
+		return false, nil
+	}
+	var n int
+	err := s.db.QueryRowContext(ctx,
+		`SELECT COUNT(1) FROM destination_fingerprints WHERE destination_id=? AND fp=?`,
+		destinationID, fp).Scan(&n)
+	if err != nil {
+		return false, err
+	}
+	return n > 0, nil
+}
+
+// CountDestinationFingerprints reports how many fingerprints are cached.
+func (s *Store) CountDestinationFingerprints(ctx context.Context, destinationID int64) (int, error) {
+	var n int
+	err := s.db.QueryRowContext(ctx,
+		`SELECT COUNT(1) FROM destination_fingerprints WHERE destination_id=?`, destinationID).Scan(&n)
+	return n, err
+}

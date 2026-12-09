@@ -302,6 +302,8 @@ func (w *WebServer) Handler() http.Handler {
 	mux.HandleFunc("/avatar/", w.avatar)
 	mux.HandleFunc("/api/destinations", w.destinations)
 	mux.HandleFunc("/api/destinations/attach", w.destinationAttach)
+	mux.HandleFunc("/api/destinations/topics", w.destinationTopics)
+	mux.HandleFunc("/api/destinations/dedupe", w.destinationDedupe)
 	mux.HandleFunc("/api/auth/status", w.authStatus)
 	// The panel login credential. Reached only after authMiddleware, so an
 	// anonymous POST cannot be used to probe the current password.
@@ -1478,6 +1480,75 @@ func (w *WebServer) destinations(rw http.ResponseWriter, r *http.Request) {
 		rw.Header().Set("Allow", "GET, POST")
 		http.Error(rw, "method not allowed", http.StatusMethodNotAllowed)
 	}
+}
+
+// destinationDedupe scans a destination for content it already holds.
+func (w *WebServer) destinationDedupe(rw http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		rw.Header().Set("Allow", "POST")
+		http.Error(rw, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	if !w.requireCtl(rw) {
+		return
+	}
+	var req struct {
+		DestinationID int64 `json:"destination_id"`
+		Limit         int   `json:"limit"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		http.Error(rw, err.Error(), http.StatusBadRequest)
+		return
+	}
+	if req.DestinationID == 0 {
+		http.Error(rw, "destination_id is required", http.StatusBadRequest)
+		return
+	}
+	n, err := w.ctl().SyncDestinationFingerprints(req.DestinationID, req.Limit)
+	if err != nil {
+		http.Error(rw, err.Error(), http.StatusConflict)
+		return
+	}
+	writeJSON(rw, map[string]any{"ok": true, "indexed": n})
+}
+
+// destinationTopics reads or refreshes the forum topics of a destination.
+func (w *WebServer) destinationTopics(rw http.ResponseWriter, r *http.Request) {
+	if r.Method == http.MethodPost {
+		if !w.requireCtl(rw) {
+			return
+		}
+		var req struct {
+			DestinationID int64 `json:"destination_id"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			http.Error(rw, err.Error(), http.StatusBadRequest)
+			return
+		}
+		if req.DestinationID == 0 {
+			http.Error(rw, "destination_id is required", http.StatusBadRequest)
+			return
+		}
+		n, err := w.ctl().SyncDestinationTopics(req.DestinationID)
+		if err != nil {
+			http.Error(rw, err.Error(), http.StatusConflict)
+			return
+		}
+		topics, _ := w.ctl().DestinationTopics(req.DestinationID)
+		writeJSON(rw, map[string]any{"ok": true, "count": n, "topics": topics})
+		return
+	}
+	id, _ := strconv.ParseInt(r.URL.Query().Get("destination_id"), 10, 64)
+	if id == 0 {
+		http.Error(rw, "destination_id is required", http.StatusBadRequest)
+		return
+	}
+	topics, err := w.store().DestinationTopics(r.Context(), id)
+	if err != nil {
+		w.serverError(rw, err)
+		return
+	}
+	writeJSON(rw, topics)
 }
 
 // destinationAttach mirrors one monitored chat into an existing destination.

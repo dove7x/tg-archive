@@ -2,7 +2,9 @@ package archive
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"log"
@@ -131,10 +133,15 @@ func mapForwardedMessageIDs(v tg.UpdatesClass, sourceIDs []int, randomIDs []int6
 	return out, nil
 }
 
-func (e *ChannelExporter) CopyMessage(ctx context.Context, source, destination tg.InputPeerClass, messageID int) (int64, error) {
-	res, err := e.Runtime.API.MessagesForwardMessages(ctx, &tg.MessagesForwardMessagesRequest{
+func (e *ChannelExporter) CopyMessage(ctx context.Context, source, destination tg.InputPeerClass, messageID, topicID int) (int64, error) {
+	req := &tg.MessagesForwardMessagesRequest{
 		FromPeer: source, ToPeer: destination, ID: []int{messageID}, RandomID: []int64{time.Now().UnixNano()}, DropAuthor: true,
-	})
+	}
+	if topicID > 1 {
+		// Topic 1 is General, which is the default target and needs no flag.
+		req.SetTopMsgID(topicID)
+	}
+	res, err := e.Runtime.API.MessagesForwardMessages(ctx, req)
 	if err != nil {
 		return 0, err
 	}
@@ -222,7 +229,16 @@ func forwardDelay() time.Duration {
 }
 
 func (e *ChannelExporter) annotateCopy(ctx context.Context, peer tg.InputPeerClass, messageID int, view store.MessageView) error {
-	if envEnabled("TGA_DEST_NO_FOOTER") {
+	// Off by default. Editing the copied message rewrites its caption/text
+	// without entities, so every #hashtag, link and formatting mark in the
+	// original is dropped; for media posts the edit also fails outright
+	// because the request carries no media. Neither is acceptable for a
+	// mirror whose whole point is keeping the source intact, so the footer is
+	// opt-in only (TGA_DEST_FOOTER=1) and skipped for media messages anyway.
+	if !envEnabled("TGA_DEST_FOOTER") {
+		return nil
+	}
+	if view.MediaSHA256 != "" || view.MediaType != "" {
 		return nil
 	}
 	author := strings.TrimSpace(view.SenderName)
@@ -391,6 +407,161 @@ func (e *ChannelExporter) MirrorMediaGroup(ctx context.Context, group MediaGroup
 	return out, nil
 }
 
+// contentFingerprint identifies a post by what it says rather than by its id.
+//
+// A hand-posted copy in the destination carries no source marker, so the only
+// reliable way to notice "this is already there" is to compare content. Text
+// is normalised (whitespace collapsed, lowercased) and combined with the media
+// shape, because the same caption over different media is a different post.
+func contentFingerprint(text, caption, mediaType string, mediaSize int64) string {
+	raw := strings.ToLower(strings.TrimSpace(text + "\n" + caption))
+	raw = strings.Join(strings.Fields(raw), " ")
+	if raw == "" && mediaType == "" {
+		return ""
+	}
+	sum := sha256.Sum256([]byte(fmt.Sprintf("%s|%d|%s", raw, mediaSize, mediaType)))
+	return hex.EncodeToString(sum[:])
+}
+
+// SyncDestinationFingerprints indexes what a destination already contains so a
+// mirror can skip it. The window is bounded: reading a whole archive would be
+// slow and the point is to avoid re-posting recent duplicates.
+func (e *ChannelExporter) SyncDestinationFingerprints(ctx context.Context, destinationID int64, limit int) (int, error) {
+	d, err := e.Store.Destination(ctx, destinationID)
+	if err != nil {
+		return 0, err
+	}
+	if !d.ChatID.Valid {
+		return 0, fmt.Errorf("destination has no chat id")
+	}
+	if limit <= 0 || limit > 3000 {
+		limit = 1000
+	}
+	peer, err := Resolve(ctx, e.Runtime, fmt.Sprint(d.ChatID.Int64))
+	if err != nil {
+		return 0, err
+	}
+	target := peer.InputPeer()
+	var fps []string
+	offsetID := 0
+	for len(fps) < limit {
+		req := &tg.MessagesGetHistoryRequest{Peer: target, Limit: 100, OffsetID: offsetID}
+		res, err := e.Runtime.API.MessagesGetHistory(ctx, req)
+		if err != nil {
+			return 0, err
+		}
+		msgs, ok := res.(*tg.MessagesChannelMessages)
+		if !ok || len(msgs.Messages) == 0 {
+			break
+		}
+		for _, m := range msgs.Messages {
+			msg, ok := m.(*tg.Message)
+			if !ok {
+				continue
+			}
+			mt, size := mediaShape(msg)
+			if fp := contentFingerprint(msg.Message, "", mt, size); fp != "" {
+				fps = append(fps, fp)
+			}
+			if msg.ID < offsetID || offsetID == 0 {
+				offsetID = msg.ID
+			}
+		}
+		if len(msgs.Messages) < 100 {
+			break
+		}
+	}
+	if err := e.Store.ReplaceDestinationFingerprints(ctx, destinationID, fps); err != nil {
+		return 0, err
+	}
+	return len(fps), nil
+}
+
+// mediaShape extracts a stable (type, size) pair for fingerprinting.
+func mediaShape(m *tg.Message) (string, int64) {
+	media, ok := m.GetMedia()
+	if !ok {
+		return "", 0
+	}
+	switch v := media.(type) {
+	case *tg.MessageMediaPhoto:
+		return "photo", 0
+	case *tg.MessageMediaDocument:
+		doc, ok := v.GetDocument()
+		if !ok {
+			return "doc", 0
+		}
+		switch d := doc.(type) {
+		case *tg.Document:
+			return "doc", d.Size
+		}
+	}
+	return "media", 0
+}
+
+// topicFor picks the forum topic a post belongs in for one destination.
+//
+// Topics are cached at sync time; a destination without cached topics (or a
+// destination that is not a forum) yields 0, which keeps the message in
+// General exactly as before this feature existed.
+func (e *ChannelExporter) topicFor(ctx context.Context, destinationID int64, view store.MessageView) int {
+	topics, err := e.Store.DestinationTopics(ctx, destinationID)
+	if err != nil || len(topics) == 0 {
+		return 0
+	}
+	tags := messageTags(store.Message{ChatID: view.ChatID, Text: view.Text, Caption: view.Caption})
+	return store.PickTopic(topics, tags, view.Text+" "+view.Caption)
+}
+
+// SyncDestinationTopics fetches the forum topics of a destination and caches
+// them locally. It is safe to call repeatedly; the cache is replaced wholesale.
+func (e *ChannelExporter) SyncDestinationTopics(ctx context.Context, destinationID int64) (int, error) {
+	d, err := e.Store.Destination(ctx, destinationID)
+	if err != nil {
+		return 0, err
+	}
+	if !d.ChatID.Valid {
+		return 0, fmt.Errorf("destination has no chat id")
+	}
+	peer, err := Resolve(ctx, e.Runtime, fmt.Sprint(d.ChatID.Int64))
+	if err != nil {
+		return 0, err
+	}
+	input, ok := peer.InputPeer().(*tg.InputPeerChannel)
+	if !ok {
+		return 0, fmt.Errorf("destination is not a channel")
+	}
+	res, err := e.Runtime.API.MessagesGetForumTopics(ctx, &tg.MessagesGetForumTopicsRequest{
+		Peer:        input,
+		OffsetDate:  0,
+		OffsetID:    0,
+		OffsetTopic: 0,
+		Limit:       200,
+	})
+	if err != nil {
+		return 0, err
+	}
+	var topics []store.DestinationTopic
+	for _, t := range res.GetTopics() {
+		ft, ok := t.(*tg.ForumTopic)
+		if !ok {
+			continue
+		}
+		if ft.TitleMissing || ft.Title == "" {
+			continue
+		}
+		topics = append(topics, store.DestinationTopic{
+			TopicID:  ft.ID,
+			Title:    ft.Title,
+			Keywords: store.SplitTopicKeywords(ft.Title),
+		})
+	}
+	if err := e.Store.ReplaceDestinationTopics(ctx, destinationID, topics); err != nil {
+		return 0, err
+	}
+	return len(topics), nil
+}
+
 func (e *ChannelExporter) exportOne(ctx context.Context, msg store.Message, dest store.Destination) error {
 	row, err := e.Store.RowID(ctx, msg.ChatID, msg.MessageID)
 	if err != nil {
@@ -417,7 +588,16 @@ func (e *ChannelExporter) exportOne(ctx context.Context, msg store.Message, dest
 		return err
 	}
 
-	mid, err := e.CopyMessage(ctx, source.InputPeer(), target.InputPeer(), msg.MessageID)
+	// Skip content the destination already holds: a hand-posted copy carries no
+	// source marker, so it can only be recognised by what it says.
+	if fp := contentFingerprint(view.Text, view.Caption, view.MediaType, view.MediaSize); fp != "" {
+		if dup, derr := e.Store.HasDestinationFingerprint(ctx, dest.ID, fp); derr == nil && dup {
+			// Record it as exported so the next pass does not re-check it.
+			return e.Store.MarkExport(ctx, row, dest.ID, 0, nil)
+		}
+	}
+	topicID := e.topicFor(ctx, dest.ID, view)
+	mid, err := e.CopyMessage(ctx, source.InputPeer(), target.InputPeer(), msg.MessageID, topicID)
 	fallbackReason := ""
 	if err != nil {
 		// Protected (no-forwards) sources reject the native copy server-side.
