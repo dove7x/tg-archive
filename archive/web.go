@@ -304,6 +304,7 @@ func (w *WebServer) Handler() http.Handler {
 	mux.HandleFunc("/api/destinations/attach", w.destinationAttach)
 	mux.HandleFunc("/api/destinations/topics", w.destinationTopics)
 	mux.HandleFunc("/api/destinations/dedupe", w.destinationDedupe)
+	mux.HandleFunc("/api/tags", w.chatTags)
 	mux.HandleFunc("/api/auth/status", w.authStatus)
 	// The panel login credential. Reached only after authMiddleware, so an
 	// anonymous POST cannot be used to probe the current password.
@@ -1480,6 +1481,26 @@ func (w *WebServer) destinations(rw http.ResponseWriter, r *http.Request) {
 		rw.Header().Set("Allow", "GET, POST")
 		http.Error(rw, "method not allowed", http.StatusMethodNotAllowed)
 	}
+}
+
+// chatTags reports which hashtags a monitored chat actually uses, so routing
+// can be built from evidence instead of guesswork.
+func (w *WebServer) chatTags(rw http.ResponseWriter, r *http.Request) {
+	if !getOnly(rw, r) {
+		return
+	}
+	chatID, _ := strconv.ParseInt(r.URL.Query().Get("chat"), 10, 64)
+	if chatID == 0 {
+		http.Error(rw, "chat is required", http.StatusBadRequest)
+		return
+	}
+	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
+	tags, scanned, err := w.store().ChatHashtags(r.Context(), chatID, limit)
+	if err != nil {
+		w.serverError(rw, err)
+		return
+	}
+	writeJSON(rw, map[string]any{"chat_id": chatID, "scanned": scanned, "tags": tags})
 }
 
 // destinationDedupe scans a destination for content it already holds.
