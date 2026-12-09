@@ -158,7 +158,21 @@ func fallbackText(view store.MessageView) string {
 	return strings.TrimSpace(view.Caption)
 }
 
+// TGA_DEST_SHOW_SENDER=1 puts the sender name/username back into the footer.
+// TGA_DEST_NO_FOOTER=1 skips the annotation entirely. Both are read per call so
+// a restart is not needed to change them.
+func envEnabled(name string) bool {
+	switch strings.ToLower(strings.TrimSpace(os.Getenv(name))) {
+	case "1", "true", "yes", "on":
+		return true
+	}
+	return false
+}
+
 func (e *ChannelExporter) annotateCopy(ctx context.Context, peer tg.InputPeerClass, messageID int, view store.MessageView) error {
+	if envEnabled("TGA_DEST_NO_FOOTER") {
+		return nil
+	}
 	author := strings.TrimSpace(view.SenderName)
 	if view.SenderUsername != "" {
 		author += " @" + view.SenderUsername
@@ -166,7 +180,15 @@ func (e *ChannelExporter) annotateCopy(ctx context.Context, peer tg.InputPeerCla
 	if author == "" {
 		author = "Unknown sender"
 	}
-	footer := fmt.Sprintf("\n\n— %s · source %d/%d · %s", author, view.ChatID, view.MessageID, time.Unix(view.Date, 0).Format(time.RFC3339))
+	// Default is anonymous: the sender name and username are never written into
+	// a destination. The source locator stays so an entry can still be traced
+	// back to the archived message. TGA_DEST_SHOW_SENDER=1 restores the author.
+	var footer string
+	if envEnabled("TGA_DEST_SHOW_SENDER") {
+		footer = fmt.Sprintf("\n\n— %s · source %d/%d · %s", author, view.ChatID, view.MessageID, time.Unix(view.Date, 0).Format(time.RFC3339))
+	} else {
+		footer = fmt.Sprintf("\n\n— source %d/%d · %s", view.ChatID, view.MessageID, time.Unix(view.Date, 0).Format(time.RFC3339))
+	}
 	text := view.Text
 	if text == "" {
 		text = view.Caption

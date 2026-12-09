@@ -301,6 +301,7 @@ func (w *WebServer) Handler() http.Handler {
 	mux.HandleFunc("/media/", w.media)
 	mux.HandleFunc("/avatar/", w.avatar)
 	mux.HandleFunc("/api/destinations", w.destinations)
+	mux.HandleFunc("/api/destinations/attach", w.destinationAttach)
 	mux.HandleFunc("/api/auth/status", w.authStatus)
 	// The panel login credential. Reached only after authMiddleware, so an
 	// anonymous POST cannot be used to probe the current password.
@@ -665,6 +666,8 @@ func (w *WebServer) targets(rw http.ResponseWriter, r *http.Request) {
 			MediaMaxSize      int64    `json:"media_max_size"`
 			AutoClick         bool     `json:"autoclick_enabled"`
 			AutoClickKeywords []string `json:"autoclick_keywords"`
+			Mode              string   `json:"mode"`
+			DestinationID     int64    `json:"destination_id"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 			http.Error(rw, err.Error(), http.StatusBadRequest)
@@ -685,6 +688,7 @@ func (w *WebServer) targets(rw http.ResponseWriter, r *http.Request) {
 			Target: req.Target, Since: req.Since, Limit: req.Limit, Download: download,
 			Keywords: req.Keywords, ExcludeKeywords: req.ExcludeKeywords, MediaMaxSize: req.MediaMaxSize,
 			AutoClick: req.AutoClick, AutoClickKeywords: req.AutoClickKeywords,
+			Mode: req.Mode, DestinationID: req.DestinationID,
 		})
 		if err != nil {
 			http.Error(rw, err.Error(), http.StatusConflict)
@@ -704,6 +708,7 @@ func (w *WebServer) targets(rw http.ResponseWriter, r *http.Request) {
 			ExcludeKeywords   *[]string `json:"exclude_keywords"`
 			AutoClick         *bool     `json:"autoclick_enabled"`
 			AutoClickKeywords *[]string `json:"autoclick_keywords"`
+			ArchiveMode       *string   `json:"archive_mode"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 			http.Error(rw, err.Error(), http.StatusBadRequest)
@@ -729,6 +734,9 @@ func (w *WebServer) targets(rw http.ResponseWriter, r *http.Request) {
 		}
 		if req.AutoClickKeywords != nil {
 			rules.AutoClickKeywords = *req.AutoClickKeywords
+		}
+		if req.ArchiveMode != nil {
+			rules.ArchiveMode = req.ArchiveMode
 		}
 		if err := w.store().UpdateTargetRules(r.Context(), req.ChatID, rules); err != nil {
 			http.Error(rw, err.Error(), http.StatusNotFound)
@@ -1437,15 +1445,68 @@ func (w *WebServer) edits(rw http.ResponseWriter, r *http.Request) {
 	writeJSON(rw, v)
 }
 func (w *WebServer) destinations(rw http.ResponseWriter, r *http.Request) {
-	if !getOnly(rw, r) {
+	switch r.Method {
+	case http.MethodGet:
+		ds, err := w.store().Destinations(r.Context())
+		if err != nil {
+			w.serverError(rw, err)
+			return
+		}
+		writeJSON(rw, ds)
+	case http.MethodPost:
+		if !w.requireCtl(rw) {
+			return
+		}
+		var req struct {
+			Chat string `json:"chat"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			http.Error(rw, err.Error(), http.StatusBadRequest)
+			return
+		}
+		if strings.TrimSpace(req.Chat) == "" {
+			http.Error(rw, "chat is required", http.StatusBadRequest)
+			return
+		}
+		d, err := w.ctl().AddDestination(strings.TrimSpace(req.Chat))
+		if err != nil {
+			http.Error(rw, err.Error(), http.StatusConflict)
+			return
+		}
+		writeJSON(rw, d)
+	default:
+		rw.Header().Set("Allow", "GET, POST")
+		http.Error(rw, "method not allowed", http.StatusMethodNotAllowed)
+	}
+}
+
+// destinationAttach mirrors one monitored chat into an existing destination.
+func (w *WebServer) destinationAttach(rw http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		rw.Header().Set("Allow", "POST")
+		http.Error(rw, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	ds, err := w.store().Destinations(r.Context())
-	if err != nil {
-		w.serverError(rw, err)
+	if !w.requireCtl(rw) {
 		return
 	}
-	writeJSON(rw, ds)
+	var req struct {
+		SourceChatID  int64 `json:"source_chat_id"`
+		DestinationID int64 `json:"destination_id"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		http.Error(rw, err.Error(), http.StatusBadRequest)
+		return
+	}
+	if req.SourceChatID == 0 || req.DestinationID == 0 {
+		http.Error(rw, "source_chat_id and destination_id are required", http.StatusBadRequest)
+		return
+	}
+	if err := w.ctl().AttachDestination(req.SourceChatID, req.DestinationID); err != nil {
+		http.Error(rw, err.Error(), http.StatusConflict)
+		return
+	}
+	writeJSON(rw, map[string]any{"ok": true, "source_chat_id": req.SourceChatID, "destination_id": req.DestinationID})
 }
 
 // sha256HexRE validates the content address in a /media/ path.

@@ -2,6 +2,7 @@ package archive
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"log/slog"
 	"os"
@@ -683,6 +684,8 @@ type AddMonitorOptions struct {
 	MediaMaxSize      int64
 	AutoClick         bool
 	AutoClickKeywords []string
+	Mode              string // local | telegram | both
+	DestinationID     int64  // 0 = unbound
 }
 
 // AddMonitor registers a target and starts a background backfill job.
@@ -708,17 +711,80 @@ func (c *Controller) AddMonitor(opts AddMonitorOptions) (*Job, error) {
 		return nil, err
 	}
 	u, _ := p.Username()
+	mode := opts.Mode
+	switch mode {
+	case "local", "telegram", "both":
+	default:
+		mode = "local"
+	}
+	var destID sql.NullInt64
+	if opts.DestinationID > 0 {
+		destID = sql.NullInt64{Int64: opts.DestinationID, Valid: true}
+	}
 	t := store.Target{
 		ChatID: p.ID(), Username: u, Enabled: true,
 		ArchiveText: true, ArchiveMedia: true, ArchiveFiles: true,
-		DownloadMedia: download, ArchiveMode: "local", Since: sval,
+		DownloadMedia: download, ArchiveMode: mode, Since: sval,
 		Keywords: opts.Keywords, ExcludeKeywords: opts.ExcludeKeywords, MediaMaxSize: opts.MediaMaxSize,
 		AutoClick: opts.AutoClick, AutoClickKeywords: opts.AutoClickKeywords,
+		DestinationID: destID,
 	}
 	if err := c.Store.AddTarget(ctx, t); err != nil {
 		return nil, err
 	}
 	return c.startJob(p.VisibleName(), t, "backfill", limit, true, rt, col)
+}
+
+// AddDestination registers a Telegram channel as an archive destination.
+// Only channel/supergroup peers are accepted: a legacy basic group cannot hold
+// a forwarded archive, so it is rejected here instead of failing per message.
+func (c *Controller) AddDestination(chat string) (*store.Destination, error) {
+	if err := c.checkCreds(); err != nil {
+		return nil, err
+	}
+	rt, _, err := c.runtimeForOps()
+	if err != nil {
+		return nil, err
+	}
+	ctx := c.ctx
+	if err := rt.Peers.Init(ctx); err != nil {
+		return nil, err
+	}
+	p, err := Resolve(ctx, rt, chat)
+	if err != nil {
+		return nil, err
+	}
+	if _, ok := p.InputPeer().(*tg.InputPeerChannel); !ok {
+		return nil, errors.New("destination must be a Telegram channel or supergroup")
+	}
+	id := p.ID()
+	name := p.VisibleName()
+	did, err := c.Store.AddDestination(ctx, name, "telegram", &id)
+	if err != nil {
+		return nil, err
+	}
+	return &store.Destination{ID: did, Name: name, Kind: "telegram", ChatID: sql.NullInt64{Int64: id, Valid: true}, Enabled: true, Mode: "telegram"}, nil
+}
+
+// AttachDestination mirrors one monitored chat into a destination.
+//
+// Binding a destination is the point where "archive locally" turns into "also
+// send it somewhere": with mode=local the exporter skips the target entirely,
+// so a user who attaches a destination but leaves the mode alone would see
+// nothing arrive. Upgrade local to both (keep the local copy, add the mirror)
+// instead of silently doing nothing.
+func (c *Controller) AttachDestination(sourceChatID, destinationID int64) error {
+	if _, err := c.Store.Destination(c.ctx, destinationID); err != nil {
+		return err
+	}
+	if err := c.Store.AttachDestination(c.ctx, sourceChatID, destinationID); err != nil {
+		return err
+	}
+	if t, err := c.Store.Target(c.ctx, sourceChatID); err == nil && t.ArchiveMode == "local" {
+		mode := "both"
+		return c.Store.UpdateTargetRules(c.ctx, sourceChatID, store.TargetRules{ArchiveMode: &mode})
+	}
+	return nil
 }
 
 // SyncMonitor re-scans an existing target to close gaps.

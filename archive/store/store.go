@@ -208,6 +208,7 @@ type TargetRules struct {
 	ExcludeKeywords   []string
 	AutoClick         *bool
 	AutoClickKeywords []string
+	ArchiveMode       *string
 }
 
 // UpdateTargetRules applies a partial update to a monitored chat and reports
@@ -245,6 +246,10 @@ func (s *Store) UpdateTargetRules(ctx context.Context, chatID int64, r TargetRul
 		a, _ := json.Marshal(r.AutoClickKeywords)
 		sets = append(sets, "autoclick_keywords_json=?")
 		args = append(args, string(a))
+	}
+	if r.ArchiveMode != nil {
+		sets = append(sets, "archive_mode=?")
+		args = append(args, *r.ArchiveMode)
 	}
 	if len(sets) == 0 {
 		return nil
