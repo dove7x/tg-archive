@@ -40,7 +40,11 @@ jobs:
 
       - name: Install Android platform + build-tools + NDK
         run: |
-          echo "ANDROID_HOME=$ANDROID_HOME"
+          export ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          SDKMANAGER="$(find "$ANDROID_HOME" -name sdkmanager -type f 2>/dev/null | head -1)"
+          echo "ANDROID_HOME=$ANDROID_HOME  sdkmanager=$SDKMANAGER"
+          [ -n "$SDKMANAGER" ] || { echo "未找到 sdkmanager"; ls "$ANDROID_HOME" 2>/dev/null; exit 1; }
+          export PATH="$(dirname "$SDKMANAGER"):$PATH"
           yes | sdkmanager --licenses >/dev/null 2>&1 || true
           sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018"
 
