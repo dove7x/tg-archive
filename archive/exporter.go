@@ -550,7 +550,11 @@ func (e *ChannelExporter) topicFor(ctx context.Context, destinationID int64, vie
 		return 0
 	}
 	tags := messageTags(store.Message{ChatID: view.ChatID, Text: view.Text, Caption: view.Caption})
-	return store.PickTopic(topics, tags, view.Text+" "+view.Caption)
+	overrides, oerr := e.Store.TagTopicOverrides(ctx, destinationID)
+	if oerr != nil {
+		overrides = nil
+	}
+	return store.PickTopicWithOverrides(topics, overrides, tags, view.Text+" "+view.Caption)
 }
 
 // SyncDestinationTopics fetches the forum topics of a destination and caches

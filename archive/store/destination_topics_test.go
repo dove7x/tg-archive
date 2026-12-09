@@ -60,3 +60,29 @@ func TestPickTopicEmpty(t *testing.T) {
 		t.Fatalf("no topics must yield 0 (General), got %d", got)
 	}
 }
+func TestPickTopicWithOverrides(t *testing.T) {
+	topics := []DestinationTopic{
+		{TopicID: 10, Title: "写真", Keywords: SplitTopicKeywords("写真")},
+		{TopicID: 20, Title: "素人", Keywords: SplitTopicKeywords("素人")},
+	}
+	// Operator pinned #kiki to topic 20; the tag matches no keyword itself, so
+	// only the override can route it.
+	overrides := map[string]int{"kiki": 20}
+	if got := PickTopicWithOverrides(topics, overrides, []string{"kiki"}, "#kiki 新作"); got != 20 {
+		t.Fatalf("override should win, got %d", got)
+	}
+	// Override beats keyword matching even when a keyword would match elsewhere.
+	overrides["写真"] = 20
+	if got := PickTopicWithOverrides(topics, overrides, []string{"写真"}, "#写真"); got != 20 {
+		t.Fatalf("explicit mapping must beat keyword match, got %d", got)
+	}
+	// A mapping to a topic that no longer exists must not swallow the post.
+	overrides = map[string]int{"ashley": 999}
+	if got := PickTopicWithOverrides(topics, overrides, []string{"ashley"}, "无关内容"); got != 0 {
+		t.Fatalf("stale override must fall back to General, got %d", got)
+	}
+	// No overrides at all behaves exactly like PickTopic.
+	if got := PickTopicWithOverrides(topics, nil, []string{"素人"}, "#素人"); got != 20 {
+		t.Fatalf("fallback keyword match failed, got %d", got)
+	}
+}

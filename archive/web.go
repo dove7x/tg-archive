@@ -305,6 +305,7 @@ func (w *WebServer) Handler() http.Handler {
 	mux.HandleFunc("/api/destinations/topics", w.destinationTopics)
 	mux.HandleFunc("/api/destinations/dedupe", w.destinationDedupe)
 	mux.HandleFunc("/api/tags", w.chatTags)
+	mux.HandleFunc("/api/destinations/tagmap", w.destinationTagMap)
 	mux.HandleFunc("/api/auth/status", w.authStatus)
 	// The panel login credential. Reached only after authMiddleware, so an
 	// anonymous POST cannot be used to probe the current password.
@@ -1481,6 +1482,45 @@ func (w *WebServer) destinations(rw http.ResponseWriter, r *http.Request) {
 		rw.Header().Set("Allow", "GET, POST")
 		http.Error(rw, "method not allowed", http.StatusMethodNotAllowed)
 	}
+}
+
+// destinationTagMap reads or writes tag -> topic overrides.
+func (w *WebServer) destinationTagMap(rw http.ResponseWriter, r *http.Request) {
+	if r.Method == http.MethodPost {
+		if !w.requireCtl(rw) {
+			return
+		}
+		var req struct {
+			DestinationID int64  `json:"destination_id"`
+			Tag           string `json:"tag"`
+			TopicID       int    `json:"topic_id"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			http.Error(rw, err.Error(), http.StatusBadRequest)
+			return
+		}
+		if req.DestinationID == 0 || req.Tag == "" {
+			http.Error(rw, "destination_id and tag are required", http.StatusBadRequest)
+			return
+		}
+		if err := w.ctl().SetTagTopic(req.DestinationID, req.Tag, req.TopicID); err != nil {
+			http.Error(rw, err.Error(), http.StatusConflict)
+			return
+		}
+		writeJSON(rw, map[string]any{"ok": true})
+		return
+	}
+	id, _ := strconv.ParseInt(r.URL.Query().Get("destination_id"), 10, 64)
+	if id == 0 {
+		http.Error(rw, "destination_id is required", http.StatusBadRequest)
+		return
+	}
+	m, err := w.store().TagTopicOverrides(r.Context(), id)
+	if err != nil {
+		w.serverError(rw, err)
+		return
+	}
+	writeJSON(rw, m)
 }
 
 // chatTags reports which hashtags a monitored chat actually uses, so routing

@@ -171,3 +171,58 @@ func (s *Store) CountDestinationFingerprints(ctx context.Context, destinationID 
 		`SELECT COUNT(1) FROM destination_fingerprints WHERE destination_id=?`, destinationID).Scan(&n)
 	return n, err
 }
+
+// SetTagTopicOverride pins a hashtag to a specific topic of a destination.
+// topicID 0 removes the override.
+func (s *Store) SetTagTopicOverride(ctx context.Context, destinationID int64, tag string, topicID int) error {
+	tag = strings.ToLower(strings.TrimSpace(strings.TrimPrefix(tag, "#")))
+	if tag == "" {
+		return nil
+	}
+	if topicID <= 0 {
+		_, err := s.db.ExecContext(ctx,
+			`DELETE FROM tag_topic_overrides WHERE destination_id=? AND tag=?`, destinationID, tag)
+		return err
+	}
+	_, err := s.db.ExecContext(ctx,
+		`INSERT OR REPLACE INTO tag_topic_overrides(destination_id,tag,topic_id,created_at) VALUES(?,?,?,?)`,
+		destinationID, tag, topicID, time.Now().Unix())
+	return err
+}
+
+// TagTopicOverrides returns tag -> topic_id for one destination.
+func (s *Store) TagTopicOverrides(ctx context.Context, destinationID int64) (map[string]int, error) {
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT tag,topic_id FROM tag_topic_overrides WHERE destination_id=?`, destinationID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]int{}
+	for rows.Next() {
+		var tag string
+		var tid int
+		if err := rows.Scan(&tag, &tid); err != nil {
+			return nil, err
+		}
+		out[tag] = tid
+	}
+	return out, rows.Err()
+}
+
+// PickTopicWithOverrides applies operator mappings before falling back to
+// keyword matching. An explicit mapping always wins: the operator knows that
+// #kiki belongs in a particular topic, and keyword guessing must not override
+// that decision.
+func PickTopicWithOverrides(topics []DestinationTopic, overrides map[string]int, tags []string, text string) int {
+	valid := make(map[int]bool, len(topics))
+	for _, t := range topics {
+		valid[t.TopicID] = true
+	}
+	for _, tag := range tags {
+		if tid, ok := overrides[strings.ToLower(tag)]; ok && valid[tid] {
+			return tid
+		}
+	}
+	return PickTopic(topics, tags, text)
+}

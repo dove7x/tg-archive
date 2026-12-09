@@ -798,6 +798,11 @@ func (c *Controller) CountDestinationFingerprints(destinationID int64) (int, err
 	return c.Store.CountDestinationFingerprints(c.ctx, destinationID)
 }
 
+// SetTagTopic routes one hashtag to a topic of a destination.
+func (c *Controller) SetTagTopic(destinationID int64, tag string, topicID int) error {
+	return c.Store.SetTagTopicOverride(c.ctx, destinationID, tag, topicID)
+}
+
 // DestinationTopics lists the cached topics of one destination.
 func (c *Controller) DestinationTopics(destinationID int64) ([]store.DestinationTopic, error) {
 	return c.Store.DestinationTopics(c.ctx, destinationID)

@@ -64,6 +64,17 @@ CREATE TABLE IF NOT EXISTS destination_fingerprints (
  created_at INTEGER NOT NULL,
  PRIMARY KEY(destination_id,fp)
 );
+-- Operator-defined tag -> topic overrides. Source channels often tag by name
+-- (#kiki, #ashley) while topics are organised by category, so automatic
+-- keyword matching cannot connect them; this table lets the operator say
+-- "this tag belongs in that topic" once and have it stick.
+CREATE TABLE IF NOT EXISTS tag_topic_overrides (
+ destination_id INTEGER NOT NULL,
+ tag TEXT NOT NULL,
+ topic_id INTEGER NOT NULL,
+ created_at INTEGER NOT NULL,
+ PRIMARY KEY(destination_id,tag)
+);
 CREATE TABLE IF NOT EXISTS destination_topics (
  destination_id INTEGER NOT NULL,
  topic_id INTEGER NOT NULL,

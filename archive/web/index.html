@@ -678,6 +678,16 @@ function clearBg(){
   var i=$("#bgFile");if(i)i.value="";toast("背景已清除");
 }
 function openTheme(){openPage("theme")}
+async function mapTag(destId,tag,topicId){
+  // topicId 0 = 取消映射
+
+  try{
+    var r=await fetch("/api/destinations/tagmap",{method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({destination_id:destId,tag:tag,topic_id:Number(topicId)})});
+    var d=await r.json().catch(function(){return {}});
+    toast(r.ok?(topicId?("#"+tag+" 已指定话题"):("#"+tag+" 已取消")):("失败: "+(d.error||r.status)));
+  }catch(e){toast("请求失败")}
+}
 async function analyzeTags(){
   var box=document.getElementById("tagBox");
   var ts=(state.targets||[]);
@@ -689,7 +699,7 @@ async function analyzeTags(){
     var merged={},scanned=0,failed=0;
     for(var i=0;i<ts.length;i++){
       try{
-        var rr=await fetch("/api/tags?chat="+ts[i].ChatID+"&limit=3000");
+        var rr=await fetch("/api/tags?chat="+ts[i].ChatID+"&limit=10000");
         if(!rr.ok){failed++;continue}
         var dd=await rr.json();
         scanned+=(dd.scanned||0);
@@ -701,13 +711,18 @@ async function analyzeTags(){
     var d={scanned:scanned,tags:tags};
     if(!tags.length){if(box)box.textContent="扫了 "+scanned+" 条，没找到 #标签"+(failed?"（"+failed+" 个源读取失败）":"");return}
     // 拉目的地话题做交叉比对：能对上的标签才会真的分到话题
-    var topics=[];
+    var topics=[],destId=0;
     try{
       var dlist=await fetch("/api/destinations").then(function(x){return x.json()}).catch(function(){return []});
       if(dlist&&dlist.length){
-        var tp=await fetch("/api/destinations/topics?destination_id="+dlist[0].ID).then(function(x){return x.json()}).catch(function(){return []});
+        destId=dlist[0].ID;
+        var tp=await fetch("/api/destinations/topics?destination_id="+destId).then(function(x){return x.json()}).catch(function(){return []});
         if(Array.isArray(tp))topics=tp;
       }
+    }catch(e){}
+    var maps={};
+    try{
+      if(destId)maps=await fetch("/api/destinations/tagmap?destination_id="+destId).then(function(x){return x.json()}).catch(function(){return {}});
     }catch(e){}
     var kwmap={};
     topics.forEach(function(t){(t.keywords||[]).forEach(function(k){kwmap[k]=t.title})});
@@ -718,9 +733,26 @@ async function analyzeTags(){
       html+="<br><b>能对上话题："+matched.length+" 个</b><br>"+matched.slice(0,25).map(function(t){
         return '<span style="display:inline-block;margin:2px 4px 2px 0;padding:2px 8px;border-radius:999px;background:rgba(52,211,153,.18);color:#34d399;font-size:12px">#'+esc(t.tag)+' → '+esc(kwmap[t.tag])+'</span>';
       }).join("");
-      html+="<br><b style=\"display:block;margin-top:8px\">对不上（会被丢进 General）："+unmatched.length+" 个</b><br>"+unmatched.slice(0,25).map(function(t){
-        return '<span style="display:inline-block;margin:2px 4px 2px 0;padding:2px 8px;border-radius:999px;background:rgba(240,128,143,.16);color:#f0808f;font-size:12px">#'+esc(t.tag)+' '+t.count+'</span>';
+      // 对不上的标签给一个下拉，手动指定它进哪个话题；选完立即生效。
+      var topicOpts=topics.map(function(t){return '<option value="'+t.topic_id+'">'+esc(t.title)+'</option>'}).join("");
+      html+="<br><b style=\"display:block;margin-top:8px\">对不上（会被丢进 General）："+unmatched.length+" 个</b>";
+      html+="<div style=\"font-size:11px;opacity:.7;margin:4px 0 8px\">点每个标签后面的下拉，指定它进哪个话题；选完立即生效</div>";
+      var tmap={};topics.forEach(function(t){tmap[t.topic_id]=t.title});
+      var doneCount=0;
+      html+=unmatched.slice(0,60).map(function(t){
+        var pinned=maps&&maps[t.tag];
+        if(pinned)doneCount++;
+        var pill='<span style="flex:none;padding:2px 8px;border-radius:999px;background:rgba(240,128,143,.16);color:#f0808f;font-size:12px">#'+esc(t.tag)+' '+t.count+'</span>';
+        if(pinned){
+          return '<div style="display:flex;align-items:center;gap:6px;margin:3px 0">'+pill
+            +'<span style="flex:1;font-size:12px;color:#34d399">→ '+esc(tmap[pinned]||("话题"+pinned))+'</span>'
+            +'<button class="button" style="padding:4px 10px;font-size:11px" onclick="mapTag('+destId+',\''+esc(t.tag)+'\',0)">取消</button></div>';
+        }
+        return '<div style="display:flex;align-items:center;gap:6px;margin:3px 0">'+pill
+          +'<select style="flex:1;min-height:36px;font-size:12px;background:var(--bg-input);color:var(--fg-primary);border:1px solid var(--border-default);border-radius:8px" onchange="mapTag('+destId+',\''+esc(t.tag)+'\',this.value)">'
+          +'<option value="">→ 选话题</option>'+topicOpts+'</select></div>';
       }).join("");
+      if(doneCount)html+='<div style="margin-top:8px;font-size:12px;color:#34d399">已手动指定 '+doneCount+' 个</div>';
     }else{
       html+="<br>"+tags.slice(0,40).map(function(t){
         return '<span style="display:inline-block;margin:2px 4px 2px 0;padding:2px 8px;border-radius:999px;background:var(--accent-soft);color:var(--accent);font-size:12px">#'+esc(t.tag)+' '+t.count+'</span>';
