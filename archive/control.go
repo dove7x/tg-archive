@@ -989,5 +989,46 @@ func parseSinceValue(v string) (*time.Time, error) {
 			return &t, nil
 		}
 	}
+	// People type 2026-12-1 as often as 2026-12-01. Accept the unpadded form
+	// rather than rejecting a date that is unambiguous to the reader.
+	if norm, ok := padDateParts(v); ok {
+		if t, err := time.Parse("2006-01-02", norm); err == nil {
+			return &t, nil
+		}
+	}
 	return nil, fmt.Errorf("invalid since %q: use RFC3339 or YYYY-MM-DD", v)
+}
+
+// padDateParts turns 2026-12-1 or 2026-1-5 into the zero-padded YYYY-MM-DD
+// form time.Parse expects. Anything with a time component or extra parts is
+// left alone so RFC3339 input is never mangled.
+func padDateParts(v string) (string, bool) {
+	if strings.ContainsAny(v, "Tt: ") {
+		return "", false
+	}
+	parts := strings.Split(v, "-")
+	if len(parts) != 3 {
+		return "", false
+	}
+	for _, p := range parts {
+		if p == "" {
+			return "", false
+		}
+		for _, r := range p {
+			if r < '0' || r > '9' {
+				return "", false
+			}
+		}
+	}
+	year, month, day := parts[0], parts[1], parts[2]
+	if len(year) != 4 || len(month) > 2 || len(day) > 2 {
+		return "", false
+	}
+	for len(month) < 2 {
+		month = "0" + month
+	}
+	for len(day) < 2 {
+		day = "0" + day
+	}
+	return year + "-" + month + "-" + day, true
 }
