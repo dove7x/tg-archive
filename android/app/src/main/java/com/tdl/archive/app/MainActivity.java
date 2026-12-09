@@ -124,7 +124,6 @@ public class MainActivity extends Activity {
     private View insetShell;
 
     @Override
-    @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         if (requestCode == REQ_FILE_CHOOSER) {
             if (mFilePathCallback != null) {
