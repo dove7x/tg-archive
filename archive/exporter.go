@@ -159,6 +159,154 @@ func (e *ChannelExporter) SendMessage(ctx context.Context, peer tg.InputPeerClas
 	return updateMessageID(res)
 }
 
+// SendMessageToTopic is SendMessage that also drops the message into a specific
+// forum topic of a supergroup destination.
+func (e *ChannelExporter) SendMessageToTopic(ctx context.Context, peer tg.InputPeerClass, text string, topicID int) (int64, error) {
+	req := &tg.MessagesSendMessageRequest{Peer: peer, Message: text, RandomID: time.Now().UnixNano()}
+	if topicID > 1 {
+		// sendMessage carries no TopMsgID flag the way forwardMessages does;
+		// the topic is addressed through an InputReplyToMessage pinned to the
+		// topic's root id (topic 1 is General, which needs nothing).
+		req.SetReplyTo(&tg.InputReplyToMessage{TopMsgID: topicID})
+	}
+	res, err := e.Runtime.API.MessagesSendMessage(ctx, req)
+	if err != nil {
+		return 0, err
+	}
+	return updateMessageID(res)
+}
+
+// buildCommentText renders a post's comment thread as one caption-text block.
+//
+// Channels that post a lone image/video with a short tag (e.g. "530v") put the
+// real description in the comments. Forwarding only the post drops that; this
+// assembles the comments back into a compact list the mirror can carry along.
+// Oldest-first so it reads like the thread did.
+// commentThread separates the password/extraction-key lines from ordinary
+// comments. A compressed post's comment section usually holds the 解压密码 the
+// poster published, buried among chatter; the mirror must surface it instead of
+// letting the ordinary-comment cap drop it.
+type commentThread struct {
+	keys  []string // 解压密码 / 提取码 — always carried, never trimmed
+	lines []string // ordinary comments, capped
+}
+
+var passKeyHints = []string{
+	"密码", "密碼", "解压码", "解压密碼", "提取码", "提取密碼",
+	"password", "passwd", "pwd", "pass:",
+}
+
+// isPassKeyLine reports whether a comment carries an unzip password or
+// extraction code. The bare word "pass" is deliberately absent so
+// "passed"/"passport" cannot match.
+func isPassKeyLine(s string) bool {
+	lower := strings.ToLower(s)
+	for _, hint := range passKeyHints {
+		if strings.Contains(lower, hint) {
+			return true
+		}
+	}
+	return false
+}
+
+// buildCommentText renders a thread: password lines first (never buried),
+// ordinary comments after, each numbered.
+func buildCommentText(th commentThread) string {
+	if len(th.keys) == 0 && len(th.lines) == 0 {
+		return ""
+	}
+	// GetReplies returns newest-first for both streams.
+	for i, j := 0, len(th.keys)-1; i < j; i, j = i+1, j-1 {
+		th.keys[i], th.keys[j] = th.keys[j], th.keys[i]
+	}
+	for i, j := 0, len(th.lines)-1; i < j; i, j = i+1, j-1 {
+		th.lines[i], th.lines[j] = th.lines[j], th.lines[i]
+	}
+	var b strings.Builder
+	if len(th.keys) > 0 {
+		b.WriteString("🔑 解压密码")
+		for i, k := range th.keys {
+			b.WriteString(fmt.Sprintf("\n%d. %s", i+1, k))
+		}
+	}
+	if len(th.lines) > 0 {
+		if len(th.keys) > 0 {
+			b.WriteString("\n\n")
+		}
+		b.WriteString("📝 评论区")
+		for i, l := range th.lines {
+			b.WriteString(fmt.Sprintf("\n%d. %s", i+1, l))
+		}
+	}
+	return b.String()
+}
+
+// fetchCommentThread pulls a post's comment section, keeping every password
+// line and capping ordinary comments at limit. It scans beyond limit so a key
+// posted deep in the thread is not missed, but bounds the total scan so a
+// viral thread cannot trigger an unbounded number of API requests.
+func (e *ChannelExporter) fetchCommentThread(ctx context.Context, peer tg.InputPeerClass, msgID, limit int) (commentThread, error) {
+	if limit <= 0 || limit > 50 {
+		limit = 20
+	}
+	var th commentThread
+	offsetID := 0
+	scanned := 0
+	maxScan := limit * 5
+	if maxScan < 100 {
+		maxScan = 100
+	}
+	if maxScan > 300 {
+		maxScan = 300
+	}
+	for scanned < maxScan {
+		res, err := e.Runtime.API.MessagesGetReplies(ctx, &tg.MessagesGetRepliesRequest{
+			Peer:       peer,
+			MsgID:      msgID,
+			OffsetID:   offsetID,
+			OffsetDate: 0,
+			AddOffset:  0,
+			Limit:      20,
+		})
+		if err != nil {
+			return th, err
+		}
+		mod, ok := res.AsModified()
+		if !ok {
+			return th, nil
+		}
+		msgs := mod.GetMessages()
+		if len(msgs) == 0 {
+			break
+		}
+		for _, mc := range msgs {
+			m, ok := mc.(*tg.Message)
+			if !ok {
+				continue
+			}
+			sm := store.FromTG(m)
+			t := strings.TrimSpace(sm.Text)
+			if t == "" {
+				t = strings.TrimSpace(sm.Caption)
+			}
+			if t == "" {
+				continue
+			}
+			if isPassKeyLine(t) {
+				th.keys = append(th.keys, t)
+			} else if len(th.lines) < limit {
+				th.lines = append(th.lines, t)
+			}
+			offsetID = m.ID
+			scanned++
+		}
+		if len(msgs) < 20 {
+			break
+		}
+	}
+	return th, nil
+}
+
 // fallbackText picks the body worth re-sending when the native copy fails:
 // prefer the message text, fall back to the media caption.
 func fallbackText(view store.MessageView) string {
@@ -674,7 +822,24 @@ func (e *ChannelExporter) exportOne(ctx context.Context, msg store.Message, dest
 				slog.String("error", aerr.Error()))
 		}
 	}
-	if me := e.Store.MarkExport(ctx, row, dest.ID, mid, err); me != nil {
+	// 评论区描述：主帖转成功后再拉该帖的评论，合成一条文字描述跟发到同
+	// 一话题。源频道常把「图/视频 + 短标签」发正文、把真正描述放评论区，
+	// 只转正文会丢实质内容。失败只记录：主帖已落位，不能为了一条描述把
+	// 导出标成失败，否则下次重跑会把主帖再发一遍。
+	if err == nil && mid > 0 && view.ReplyCount > 0 {
+		th, cerr := e.fetchCommentThread(ctx, source.InputPeer(), msg.MessageID, 20)
+		if cerr == nil && (len(th.keys) > 0 || len(th.lines) > 0) {
+			if text := buildCommentText(th); text != "" {
+				if _, serr := e.SendMessageToTopic(ctx, target.InputPeer(), text, topicID); serr != nil {
+					slog.Default().Warn("export: comment description forward failed",
+						slog.Int64("destination_chat_id", dest.ChatID.Int64),
+						slog.Int("source_message_id", msg.MessageID),
+						slog.String("error", serr.Error()))
+				}
+			}
+		}
+	}
+		if me := e.Store.MarkExport(ctx, row, dest.ID, mid, err); me != nil {
 		return me
 	}
 	if fallbackReason != "" && err == nil {

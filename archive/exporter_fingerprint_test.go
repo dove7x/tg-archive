@@ -59,3 +59,57 @@ func TestContentFingerprintEmpty(t *testing.T) {
 		t.Fatalf("whitespace-only must yield empty fingerprint, got %q", got)
 	}
 }
+
+func TestBuildCommentText(t *testing.T) {
+	// GetReplies returns newest-first; the renderer must flip to reading order
+	// and number the lines so whitespace collapsing can't merge comments.
+	got := buildCommentText(commentThread{lines: []string{"第三条", "第二条", "第一条"}})
+	want := "📝 评论区\n1. 第一条\n2. 第二条\n3. 第三条"
+	if got != want {
+		t.Fatalf("buildCommentText:\n got %q\nwant %q", got, want)
+	}
+
+	// Password lines are hoisted to the top with a 🔑 header, ordinary comments
+	// follow. This is the whole point: a key buried in chatter stays visible.
+	got = buildCommentText(commentThread{
+		keys:  []string{"解压密码 1024"},
+		lines: []string{"最新一条", "感谢分享"},
+	})
+	want = "🔑 解压密码\n1. 解压密码 1024\n\n📝 评论区\n1. 感谢分享\n2. 最新一条"
+	if got != want {
+		t.Fatalf("buildCommentText keys:\n got %q\nwant %q", got, want)
+	}
+
+	if got := buildCommentText(commentThread{}); got != "" {
+		t.Fatalf("empty thread must render empty, got %q", got)
+	}
+}
+
+func TestIsPassKeyLine(t *testing.T) {
+	hits := []string{
+		"解压密码：1024",
+		"提取码 6666",
+		"解压码是abcd",
+		"password: hunter2",
+		"passwd=123456",
+		"pwd: 888888",
+		"密碼 abc",
+	}
+	misses := []string{
+		"感谢分享",
+		"这个片源不错",
+		"passed all checks",  // "pass" 不能命中 "passed"
+		"keyboard",           // 裸 "key" 不是关键词
+		"有没有字幕？",
+	}
+	for _, h := range hits {
+		if !isPassKeyLine(h) {
+			t.Errorf("isPassKeyLine(%q) should be true", h)
+		}
+	}
+	for _, m := range misses {
+		if isPassKeyLine(m) {
+			t.Errorf("isPassKeyLine(%q) should be false", m)
+		}
+	}
+}
