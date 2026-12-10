@@ -32,6 +32,7 @@ func sqliteDSN(path string) string {
 	for _, p := range []string{
 		"busy_timeout(10000)",
 		"foreign_keys(1)",
+		"temp_store(MEMORY)",
 		"journal_mode(WAL)",
 		"synchronous(NORMAL)",
 	} {

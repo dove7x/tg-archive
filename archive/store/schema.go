@@ -4,6 +4,10 @@ const schema = `
 PRAGMA journal_mode=WAL;
 PRAGMA synchronous=NORMAL;
 PRAGMA foreign_keys=ON;
+-- proot/Android has no usable TMPDIR, so a two-pass DELETE (purge) that needs a
+-- temp file to sort rowids dies with SQLITE_IOERR_GETTEMPPATH (6410). Keep
+-- temp storage in memory so a full wipe never touches the temp directory.
+PRAGMA temp_store=MEMORY;
 
 CREATE TABLE IF NOT EXISTS chats (
  id INTEGER PRIMARY KEY, type TEXT NOT NULL, username TEXT, title TEXT,
