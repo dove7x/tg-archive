@@ -30,6 +30,14 @@ func (w *WebServer) root() string {
 	return webArchiveRoot()
 }
 
+// errorJSON writes a plain {error:...} body so the web UI can show the real
+// cause of a failure (e.g. "database is locked") instead of a bare status code.
+func (w *WebServer) errorJSON(rw http.ResponseWriter, status int, msg string) {
+	rw.Header().Set("Content-Type", "application/json; charset=utf-8")
+	rw.WriteHeader(status)
+	_ = json.NewEncoder(rw).Encode(map[string]string{"error": msg})
+}
+
 func (w *WebServer) serials(rw http.ResponseWriter, r *http.Request) {
 	if !getOnly(rw, r) {
 		return
@@ -180,8 +188,10 @@ func (w *WebServer) purge(rw http.ResponseWriter, r *http.Request) {
 	}
 	rep, err := w.store().Purge(r.Context(), sel)
 	if err != nil {
-		// An empty selector is a client mistake, not a server fault.
-		http.Error(rw, err.Error(), http.StatusBadRequest)
+		// An empty selector is a client mistake, not a server fault — but the
+		// operator needs to SEE which one. JSON error keeps the cause in the
+		// toast instead of a bare "400".
+		w.errorJSON(rw, http.StatusBadRequest, err.Error())
 		return
 	}
 	if !sel.DryRun {
