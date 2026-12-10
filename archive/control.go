@@ -865,7 +865,7 @@ func (c *Controller) SyncMonitor(target string, limit int) (*Job, error) {
 	if err != nil {
 		return nil, fmt.Errorf("target %s is not monitored", target)
 	}
-	return c.startJob(p.VisibleName(), t, "sync", limit, false, rt, col)
+	return c.startJob(p.VisibleName(), t, "sync", limit, true, rt, col)
 }
 
 func (c *Controller) RemoveMonitor(chatID int64) error {

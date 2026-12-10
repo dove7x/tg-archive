@@ -1790,7 +1790,7 @@ async function submitAdd(){let target=$("#addTarget").value.trim();if(!target){$
  let r=await fetch("/api/targets",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({target:target,limit:Number($("#addLimit").value)||1000,since:$("#addSince").value.trim(),download_media:$("#addDownload").checked,keywords:csvList($("#addKeywords").value),exclude_keywords:csvList($("#addExclude").value),media_max_size:(Number($("#addMaxSize").value)||0)*1048576,autoclick_enabled:$("#addAutoClick").checked,autoclick_keywords:csvList($("#addAutoClickKeywords").value)})});
  if(!r.ok){$("#addErr").textContent=await r.text();return}
  closeAdd();load();loadJobs()}
-async function syncSource(id){let r=await fetch("/api/monitor/sync",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({target:String(id),limit:500})});if(!r.ok)toast(await r.text());else loadJobs()}
+async function syncSource(id){let r=await fetch("/api/monitor/sync",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({target:String(id),limit:999999})});if(!r.ok)toast(await r.text());else loadJobs()}
 async function removeSource(id){if(!await askConfirm("确定移除该监控源？已归档的数据会保留。"))return;let r=await fetch("/api/targets?chat_id="+id,{method:"DELETE"});if(!r.ok)toast(await r.text());else load()}
 async function removeAllSources(){
   let n=(state.targets||[]).length;
