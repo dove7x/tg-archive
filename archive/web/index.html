@@ -869,13 +869,10 @@ async function exportTags(){
   var ts=(state.targets||[]);
   if(!ts.length){toast("还没有监控源");return}
   var chat=ts[0].ChatID;
-  try{
-    var a=document.createElement("a");
-    a.href="/api/tags/export?chat="+chat+"&limit="+TAG_ANALYZE_LIMIT;
-    a.download="tags.csv";
-    document.body.appendChild(a);a.click();a.remove();
-    toast(ts.length>1?("已导出第一个源（"+(ts[0].Username||chat)+"）的 tags.csv"):"已导出 tags.csv");
-  }catch(e){toast("导出失败")}
+  // 用 location.href 导航而非 <a download>：WebView 没设 DownloadListener，
+  // <a download> 的下载会被忽略、文件不出。导航走 shouldOverrideUrlLoading
+  // → handleNavigation → fetchThenOpen，才会真正下载并落到 Download 目录。
+  location.href="/api/tags/export?chat="+chat+"&limit="+TAG_ANALYZE_LIMIT;
 }
 async function syncDedupe(id){
   var box=document.getElementById("ddp"+id);
