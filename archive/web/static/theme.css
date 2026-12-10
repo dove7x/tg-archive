@@ -552,7 +552,7 @@ button,a,.chip,.topic-chip,.link-domain,.source{touch-action:manipulation}
 .m-sources .source-row{display:flex;align-items:center;gap:2px}
 .m-sources .source-row .source{flex:1;min-width:0}
 .m-sources .src-actions{display:flex;gap:0}
-.m-sources .src-actions .button{min-width:40px;min-height:44px;padding:0;background:none;border:0;color:var(--fg-secondary)}
+.m-sources .src-actions .button{min-width:50px;min-height:52px;padding:0;background:none;border:0;color:var(--fg-secondary);font-size:19px}
 .m-sources .addsrc{min-height:46px}
 
 
