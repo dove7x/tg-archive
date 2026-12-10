@@ -161,6 +161,23 @@ func (w *WebServer) purge(rw http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+	// 真正清空前先停掉正在写库的后台任务。下载队列和归档 job 都在写
+	// media/messages 表；purge 的写事务在 WAL 下与它们抢同一把写锁，超过
+	// 10 秒 busy_timeout 就报 "database is locked"，落到用户那里就是一个
+	// 不明所以的 400。先暂停下载、取消运行中的 job，留出收尾窗口再删。
+	if !sel.DryRun && sel.All {
+		if ctl := w.ctl(); ctl != nil {
+			ctl.SetMediaPaused(true)
+			defer ctl.SetMediaPaused(false)
+			for _, j := range ctl.Jobs() {
+				if j.State == "running" {
+					_ = ctl.CancelJob(j.ID)
+				}
+			}
+			// 取消是异步的：goroutine 还要退出本轮写入。短暂等待让写锁释放。
+			time.Sleep(400 * time.Millisecond)
+		}
+	}
 	rep, err := w.store().Purge(r.Context(), sel)
 	if err != nil {
 		// An empty selector is a client mistake, not a server fault.
