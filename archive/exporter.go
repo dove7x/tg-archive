@@ -693,11 +693,13 @@ func messageMediaKind(m *tg.Message) string {
 // destination that is not a forum) yields 0, which keeps the message in
 // General exactly as before this feature existed.
 func (e *ChannelExporter) topicFor(ctx context.Context, destinationID int64, view store.MessageView) int {
-	topics, err := e.Store.DestinationTopics(ctx, destinationID)
-	if err != nil || len(topics) == 0 {
-		return 0
-	}
-	tags := messageTags(store.Message{ChatID: view.ChatID, Text: view.Text, Caption: view.Caption})
+	// 不再因为 topics 缓存空就早退：手动映射(tag_topic_overrides)不应被
+	// 缓存拖累，缓存空时 PickTopicWithOverrides 会信任显式配置。
+	topics, _ := e.Store.DestinationTopics(ctx, destinationID)
+	// 分流标签来自多源：正文/caption 的 #标签、番号（前缀+完整码）以及
+	// 文件名里的词。文件名对图/视频/压缩包尤其关键——很多频道只把番号
+	// 放在文件名，正文只有一句 "530v"。
+	tags := store.ContentTags(view.Text, view.Caption, view.FileName)
 	overrides, oerr := e.Store.TagTopicOverrides(ctx, destinationID)
 	if oerr != nil {
 		overrides = nil

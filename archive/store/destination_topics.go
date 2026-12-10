@@ -215,12 +215,25 @@ func (s *Store) TagTopicOverrides(ctx context.Context, destinationID int64) (map
 // #kiki belongs in a particular topic, and keyword guessing must not override
 // that decision.
 func PickTopicWithOverrides(topics []DestinationTopic, overrides map[string]int, tags []string, text string) int {
+	// 操作者手动指定的 tag→topic 是明确意图，不能因为话题缓存失效就被
+	// 静默丢进 General。缓存（destination_topics）只在「同步话题」成功时才
+	// 有值；一旦它空，valid 就全空，连带手动映射一起失效——这正是"明明
+	// 配了映射却全进 General"的根因。所以：有缓存时校验有效性，缓存空时
+	// 直接信任显式配置的 topic_id。
+	hasTopics := len(topics) > 0
 	valid := make(map[int]bool, len(topics))
 	for _, t := range topics {
 		valid[t.TopicID] = true
 	}
 	for _, tag := range tags {
-		if tid, ok := overrides[strings.ToLower(tag)]; ok && valid[tid] {
+		tid, ok := overrides[strings.ToLower(tag)]
+		if !ok {
+			continue
+		}
+		if hasTopics && !valid[tid] {
+			continue // 话题已不存在/已变号：这条映射作废，试下一条标签
+		}
+		if tid > 1 {
 			return tid
 		}
 	}

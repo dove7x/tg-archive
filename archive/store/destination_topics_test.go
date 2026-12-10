@@ -95,3 +95,20 @@ func TestSetTagTopicOverridesSignature(t *testing.T) {
 	// many tags it touched, so the API can echo a count back to the operator.
 	var _ func(*Store, context.Context, int64, []string, int) (int, error) = (*Store).SetTagTopicOverrides
 }
+
+func TestPickTopicWithOverridesWithoutCache(t *testing.T) {
+	// 话题缓存空（从没「同步话题」或同步失败），但操作者手动配过映射：
+	// 映射必须仍然生效，否则全落 General。
+	var topics []DestinationTopic
+	overrides := map[string]int{"kiki": 2, "ashley": 3}
+	if got := PickTopicWithOverrides(topics, overrides, []string{"kiki"}, "#kiki 新作"); got != 2 {
+		t.Fatalf("no-cache override should route to topic 2, got %d", got)
+	}
+	if got := PickTopicWithOverrides(topics, overrides, []string{"ashley"}, ""); got != 3 {
+		t.Fatalf("no-cache override should route to topic 3, got %d", got)
+	}
+	// 无匹配仍回退 General
+	if got := PickTopicWithOverrides(topics, overrides, []string{"nobody"}, "无关"); got != 0 {
+		t.Fatalf("unmapped should fall to General (0), got %d", got)
+	}
+}

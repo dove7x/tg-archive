@@ -4,7 +4,6 @@ import (
 	"context"
 	"regexp"
 	"sort"
-	"strings"
 )
 
 // TagCount is one hashtag and how often it appears in a chat.
@@ -25,7 +24,8 @@ func (s *Store) ChatHashtags(ctx context.Context, chatID int64, limit int) ([]Ta
 		limit = 5000
 	}
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT text,caption FROM messages WHERE chat_id=? AND deleted=0 ORDER BY date DESC LIMIT ?`, chatID, limit)
+		`SELECT m.text, m.caption, COALESCE((SELECT me.file_name FROM media me WHERE me.message_rowid=m.id ORDER BY me.id LIMIT 1),'')
+		 FROM messages m WHERE m.chat_id=? AND m.deleted=0 ORDER BY m.date DESC LIMIT ?`, chatID, limit)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -33,22 +33,15 @@ func (s *Store) ChatHashtags(ctx context.Context, chatID int64, limit int) ([]Ta
 	counts := map[string]int{}
 	scanned := 0
 	for rows.Next() {
-		var text, caption string
-		if err := rows.Scan(&text, &caption); err != nil {
+		var text, caption, fileName string
+		if err := rows.Scan(&text, &caption, &fileName); err != nil {
 			return nil, 0, err
 		}
 		scanned++
-		for _, src := range []string{text, caption} {
-			if src == "" {
-				continue
-			}
-			for _, m := range hashtagFind.FindAllStringSubmatch(src, -1) {
-				tag := strings.ToLower(m[1])
-				if tag == "" {
-					continue
-				}
-				counts[tag]++
-			}
+		// 每个 token（#标签 / 番号前缀与完整码 / 文件名词）都计入，来源
+		// 越全，操作者做映射时看到的候选越完整，漏配越少。
+		for _, tag := range ContentTags(text, caption, fileName) {
+			counts[tag]++
 		}
 	}
 	if err := rows.Err(); err != nil {
