@@ -78,6 +78,7 @@ func Open(path string) (*Store, error) {
 		"ALTER TABLE archive_exports ADD COLUMN grouped_id INTEGER",
 		"ALTER TABLE archive_exports ADD COLUMN fallback_reason TEXT",
 		"ALTER TABLE monitor_targets ADD COLUMN archive_mode TEXT NOT NULL DEFAULT 'local'",
+		"ALTER TABLE archive_destinations ADD COLUMN default_topic_id INTEGER NOT NULL DEFAULT 0",
 		"ALTER TABLE monitor_targets ADD COLUMN destination_id INTEGER",
 		"ALTER TABLE media ADD COLUMN original_path TEXT",
 		"ALTER TABLE media ADD COLUMN thumbnail_path TEXT",

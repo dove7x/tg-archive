@@ -14,6 +14,18 @@ type Destination struct {
 	ChatID     sql.NullInt64
 	Enabled    bool
 	Mode       string
+	// DefaultTopicID is the forum topic a post falls into when no tag (manual
+	// override or keyword) matches. 0 keeps the old behaviour (General).
+	DefaultTopicID int
+}
+
+// SetDestinationDefaultTopic sets the fallback forum topic for posts whose
+// tags match nothing (0 = keep General).
+func (s *Store) SetDestinationDefaultTopic(ctx context.Context, destinationID int64, topicID int) error {
+	_, err := s.db.ExecContext(ctx,
+		`UPDATE archive_destinations SET default_topic_id=?,updated_at=? WHERE id=?`,
+		topicID, time.Now().Unix(), destinationID)
+	return err
 }
 
 func (s *Store) AddDestination(ctx context.Context, name, kind string, chatID *int64) (int64, error) {
@@ -26,7 +38,7 @@ func (s *Store) AddDestination(ctx context.Context, name, kind string, chatID *i
 	return id, e
 }
 func (s *Store) Destinations(ctx context.Context) ([]Destination, error) {
-	rows, e := s.db.QueryContext(ctx, "SELECT id,name,kind,chat_id,enabled,mode FROM archive_destinations ORDER BY id")
+	rows, e := s.db.QueryContext(ctx, "SELECT id,name,kind,chat_id,enabled,mode,default_topic_id FROM archive_destinations ORDER BY id")
 	if e != nil {
 		return nil, e
 	}
@@ -34,7 +46,7 @@ func (s *Store) Destinations(ctx context.Context) ([]Destination, error) {
 	var out []Destination
 	for rows.Next() {
 		var d Destination
-		if e = rows.Scan(&d.ID, &d.Name, &d.Kind, &d.ChatID, &d.Enabled, &d.Mode); e != nil {
+		if e = rows.Scan(&d.ID, &d.Name, &d.Kind, &d.ChatID, &d.Enabled, &d.Mode, &d.DefaultTopicID); e != nil {
 			return nil, e
 		}
 		out = append(out, d)
@@ -113,12 +125,12 @@ ON CONFLICT(message_rowid,destination_id) DO UPDATE SET destination_message_id=e
 
 func (s *Store) DestinationByChat(ctx context.Context, chatID int64) (Destination, error) {
 	var d Destination
-	err := s.db.QueryRowContext(ctx, "SELECT id,name,kind,chat_id,enabled,mode FROM archive_destinations WHERE chat_id=? LIMIT 1", chatID).Scan(&d.ID, &d.Name, &d.Kind, &d.ChatID, &d.Enabled, &d.Mode)
+	err := s.db.QueryRowContext(ctx, "SELECT id,name,kind,chat_id,enabled,mode,default_topic_id FROM archive_destinations WHERE chat_id=? LIMIT 1", chatID).Scan(&d.ID, &d.Name, &d.Kind, &d.ChatID, &d.Enabled, &d.Mode, &d.DefaultTopicID)
 	return d, err
 }
 func (s *Store) Destination(ctx context.Context, id int64) (Destination, error) {
 	var d Destination
-	err := s.db.QueryRowContext(ctx, "SELECT id,name,kind,chat_id,enabled,mode FROM archive_destinations WHERE id=?", id).Scan(&d.ID, &d.Name, &d.Kind, &d.ChatID, &d.Enabled, &d.Mode)
+	err := s.db.QueryRowContext(ctx, "SELECT id,name,kind,chat_id,enabled,mode,default_topic_id FROM archive_destinations WHERE id=?", id).Scan(&d.ID, &d.Name, &d.Kind, &d.ChatID, &d.Enabled, &d.Mode, &d.DefaultTopicID)
 	return d, err
 }
 func (s *Store) SetDestinationMode(ctx context.Context, id int64, mode string) error {
@@ -137,12 +149,12 @@ func (s *Store) EnsureDestination(ctx context.Context, name, kind string, chatID
 }
 
 func (s *Store) TargetDestinations(ctx context.Context, chatID int64) ([]Destination, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT d.id,d.name,d.kind,d.chat_id,d.enabled,d.mode
+	rows, err := s.db.QueryContext(ctx, `SELECT d.id,d.name,d.kind,d.chat_id,d.enabled,d.mode,d.default_topic_id
 FROM archive_destinations d
 JOIN monitor_destinations md ON md.destination_id=d.id
 WHERE md.target_chat_id=? AND d.enabled=1
 UNION
-SELECT d.id,d.name,d.kind,d.chat_id,d.enabled,d.mode
+SELECT d.id,d.name,d.kind,d.chat_id,d.enabled,d.mode,d.default_topic_id
 FROM archive_destinations d JOIN monitor_targets t ON t.destination_id=d.id
 WHERE t.chat_id=? AND d.enabled=1
 ORDER BY id`, chatID, chatID)
@@ -153,7 +165,7 @@ ORDER BY id`, chatID, chatID)
 	var out []Destination
 	for rows.Next() {
 		var d Destination
-		if err := rows.Scan(&d.ID, &d.Name, &d.Kind, &d.ChatID, &d.Enabled, &d.Mode); err != nil {
+		if err := rows.Scan(&d.ID, &d.Name, &d.Kind, &d.ChatID, &d.Enabled, &d.Mode, &d.DefaultTopicID); err != nil {
 			return nil, err
 		}
 		out = append(out, d)

@@ -14,6 +14,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"net"
 	"net/http"
 	"os"
@@ -204,6 +205,9 @@ func (b *Bridge) licenceGate() (*license.Manager, error) {
 // can navigate to it. Calling Start twice returns the existing address.
 func (b *Bridge) Start(appID int, appHash string, port int) (addr string, err error) {
 	defer recoverTo(&err, "start bridge")
+	// Android 进程的 stdout/fd2 通常指向 /dev/null，日志必须同时进内存环形
+	// 缓冲，否则 /api/logs 永远为空、后台状态完全不可见（"日志一直空"的根因）。
+	archive.ConfigureLogging(archive.LogFormatText, slog.LevelInfo)
 
 	b.mu.Lock()
 	defer b.mu.Unlock()

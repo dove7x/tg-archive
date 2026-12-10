@@ -818,6 +818,11 @@ func (c *Controller) DestinationTopics(destinationID int64) ([]store.Destination
 	return c.Store.DestinationTopics(c.ctx, destinationID)
 }
 
+// SetDestinationDefaultTopic sets the fallback forum topic (0 = General).
+func (c *Controller) SetDestinationDefaultTopic(destinationID int64, topicID int) error {
+	return c.Store.SetDestinationDefaultTopic(c.ctx, destinationID, topicID)
+}
+
 // AttachDestination mirrors one monitored chat into a destination.
 //
 // Binding a destination is the point where "archive locally" turns into "also

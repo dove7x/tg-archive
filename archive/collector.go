@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"log/slog"
 	"strings"
 	"time"
@@ -109,6 +110,19 @@ func (c *Collector) Backfill(ctx context.Context, rt *Runtime, t store.Target, o
 		o.Since = t.Since
 	}
 	it := query.Messages(rt.API).GetHistory(p.InputPeer()).BatchSize(100).OffsetID(offset).Iter()
+	// 频道总消息数：用来判断"是否真的拉到底"。gotd 的 Iter 只按
+	// "每批返回 < batchSize" 判定 lastBatch，频道历史很长时会在某个
+	// 批次边界误判提前结束（正是"6699 条就停、缺一年历史"的根因）。
+	total, terr := it.Total(ctx)
+	if terr != nil {
+		total = 0
+		slog.Default().Warn("backfill: fetch total failed",
+			slog.Int64("chat_id", t.ChatID), slog.String("error", terr.Error()))
+	} else {
+		slog.Default().Info("backfill: start",
+			slog.Int64("chat_id", t.ChatID), slog.Int("total", total),
+			slog.Int("offset", offset))
+	}
 	n := 0
 	var pendingGroup []store.Message
 	var pendingGroupID int64
@@ -212,6 +226,16 @@ func (c *Collector) Backfill(ctx context.Context, rt *Runtime, t store.Target, o
 	if err := it.Err(); err != nil {
 		record(err)
 		return n, err
+	}
+	// 即使 Iter "正常结束"（lastBatch），只要归档数没到频道总消息数，
+	// 就说明没拉到底：记录 pending 让下次 sweep 继续，而不是误标"完成"。
+	if total > 0 && n < total {
+		short := fmt.Errorf("backfill incomplete: archived %d/%d", n, total)
+		slog.Default().Warn("backfill: incomplete",
+			slog.Int64("chat_id", t.ChatID), slog.Int("archived", n),
+			slog.Int("total", total))
+		record(short)
+		return n, short
 	}
 	record(nil)
 	return n, nil

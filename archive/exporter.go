@@ -541,6 +541,9 @@ func (e *ChannelExporter) MirrorMediaGroup(ctx context.Context, group MediaGroup
 			}
 		}
 	}
+	if topicID <= 1 && group.Destination.DefaultTopicID > 1 {
+		topicID = group.Destination.DefaultTopicID
+	}
 	fwdReq := &tg.MessagesForwardMessagesRequest{
 		FromPeer: source.InputPeer(), ToPeer: target.InputPeer(), ID: ids, RandomID: randomIDs, DropAuthor: true,
 	}
@@ -841,6 +844,10 @@ func (e *ChannelExporter) exportOne(ctx context.Context, msg store.Message, dest
 		}
 	}
 	topicID := e.topicFor(ctx, dest.ID, view)
+	// 没匹配到任何标签时，落操作者指定的默认话题（0=保持 General）。
+	if topicID <= 1 && dest.DefaultTopicID > 1 {
+		topicID = dest.DefaultTopicID
+	}
 	mid, err := e.CopyMessage(ctx, source.InputPeer(), target.InputPeer(), msg.MessageID, topicID)
 	fallbackReason := ""
 	if err != nil {

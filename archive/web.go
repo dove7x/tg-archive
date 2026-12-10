@@ -302,6 +302,7 @@ func (w *WebServer) Handler() http.Handler {
 	mux.HandleFunc("/avatar/", w.avatar)
 	mux.HandleFunc("/api/destinations", w.destinations)
 	mux.HandleFunc("/api/destinations/attach", w.destinationAttach)
+	mux.HandleFunc("/api/destinations/default-topic", w.destinationDefaultTopic)
 	mux.HandleFunc("/api/destinations/topics", w.destinationTopics)
 	mux.HandleFunc("/api/destinations/dedupe", w.destinationDedupe)
 	mux.HandleFunc("/api/tags", w.chatTags)
@@ -1712,6 +1713,35 @@ func (w *WebServer) destinationTopics(rw http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(rw, topics)
+}
+
+// destinationDefaultTopic sets the fallback forum topic for unmatched posts.
+func (w *WebServer) destinationDefaultTopic(rw http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		rw.Header().Set("Allow", "POST")
+		http.Error(rw, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	if !w.requireCtl(rw) {
+		return
+	}
+	var req struct {
+		DestinationID int64 `json:"destination_id"`
+		TopicID       int   `json:"topic_id"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		http.Error(rw, err.Error(), http.StatusBadRequest)
+		return
+	}
+	if req.DestinationID == 0 {
+		http.Error(rw, "destination_id is required", http.StatusBadRequest)
+		return
+	}
+	if err := w.ctl().SetDestinationDefaultTopic(req.DestinationID, req.TopicID); err != nil {
+		http.Error(rw, err.Error(), http.StatusConflict)
+		return
+	}
+	writeJSON(rw, map[string]any{"ok": true})
 }
 
 // destinationAttach mirrors one monitored chat into an existing destination.
