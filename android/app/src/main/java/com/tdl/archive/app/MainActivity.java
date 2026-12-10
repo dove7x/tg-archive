@@ -461,8 +461,15 @@ public class MainActivity extends Activity {
                 mFilePathCallback = filePathCallback;
                 Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
                 intent.addCategory(Intent.CATEGORY_OPENABLE);
-                intent.setType(fileChooserParams != null && fileChooserParams.getAcceptTypes().length > 0
-                        ? fileChooserParams.getAcceptTypes()[0] : "*/*");
+                // accept 可能是 ".csv,text/csv"：".csv" 不是合法 MIME，直接 setType 会把
+                // DocumentsUI 的所有文件都过滤成"不可选"。取第一个含 "/" 的合法类型。
+                String chooserType = "*/*";
+                if (fileChooserParams != null && fileChooserParams.getAcceptTypes() != null) {
+                    for (String a : fileChooserParams.getAcceptTypes()) {
+                        if (a != null && a.contains("/")) { chooserType = a; break; }
+                    }
+                }
+                intent.setType(chooserType);
                 try {
                     startActivityForResult(Intent.createChooser(intent, "选择文件"), REQ_FILE_CHOOSER);
                 } catch (Exception e) {
