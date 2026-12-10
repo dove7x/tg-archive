@@ -79,6 +79,39 @@ func (e *ChannelExporter) SendMedia(ctx context.Context, peer tg.InputPeerClass,
 	return updateMessageID(res)
 }
 
+// SendMediaToTopic is SendMedia that also drops the media into a specific
+// forum topic, matching SendMessageToTopic's addressing.
+func (e *ChannelExporter) SendMediaToTopic(ctx context.Context, peer tg.InputPeerClass, path, mime, caption string, topicID int) (int64, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return 0, err
+	}
+	defer f.Close()
+	st, err := f.Stat()
+	if err != nil {
+		return 0, err
+	}
+	in, err := uploader.NewUploader(e.Runtime.API).WithThreads(4).Upload(ctx, uploader.NewUpload(filepath.Base(path), f, st.Size()))
+	if err != nil {
+		return 0, err
+	}
+	var media tg.InputMediaClass
+	if strings.HasPrefix(strings.ToLower(mime), "image/") {
+		media = &tg.InputMediaUploadedPhoto{File: in}
+	} else {
+		media = &tg.InputMediaUploadedDocument{File: in, MimeType: mime}
+	}
+	req := &tg.MessagesSendMediaRequest{Peer: peer, Media: media, Message: caption, RandomID: time.Now().UnixNano()}
+	if topicID > 1 {
+		req.SetReplyTo(&tg.InputReplyToMessage{TopMsgID: topicID})
+	}
+	res, err := e.Runtime.API.MessagesSendMedia(ctx, req)
+	if err != nil {
+		return 0, err
+	}
+	return updateMessageID(res)
+}
+
 func updateMessageID(v tg.UpdatesClass) (int64, error) {
 	switch x := v.(type) {
 	case *tg.Updates:
@@ -818,13 +851,13 @@ func (e *ChannelExporter) exportOne(ctx context.Context, msg store.Message, dest
 		if view.MediaSHA256 != "" {
 			p := filepath.Join(consts.DataDir, "archive", "objects", view.MediaSHA256[:2], view.MediaSHA256[2:4], view.MediaSHA256)
 			if _, e2 := os.Stat(p); e2 == nil {
-				mid, err = e.SendMedia(ctx, target.InputPeer(), p, view.MediaMime, view.Caption)
+				mid, err = e.SendMediaToTopic(ctx, target.InputPeer(), p, view.MediaMime, view.Caption, topicID)
 			}
 		}
 		if err != nil {
 			if text := fallbackText(view); text != "" {
 				// pure text, or a media object that is missing locally
-				mid, err = e.SendMessage(ctx, target.InputPeer(), text)
+				mid, err = e.SendMessageToTopic(ctx, target.InputPeer(), text, topicID)
 			} else {
 				err = fmt.Errorf("copy fallback unavailable: native copy failed: %w", err)
 			}
