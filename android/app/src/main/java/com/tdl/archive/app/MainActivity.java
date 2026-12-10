@@ -461,15 +461,10 @@ public class MainActivity extends Activity {
                 mFilePathCallback = filePathCallback;
                 Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
                 intent.addCategory(Intent.CATEGORY_OPENABLE);
-                // accept 可能是 ".csv,text/csv"：".csv" 不是合法 MIME，直接 setType 会把
-                // DocumentsUI 的所有文件都过滤成"不可选"。取第一个含 "/" 的合法类型。
-                String chooserType = "*/*";
-                if (fileChooserParams != null && fileChooserParams.getAcceptTypes() != null) {
-                    for (String a : fileChooserParams.getAcceptTypes()) {
-                        if (a != null && a.contains("/")) { chooserType = a; break; }
-                    }
-                }
-                intent.setType(chooserType);
+                // 不按 accept 过滤 MIME：CSV 是从 /sdcard 直接写入的，MediaStore 没登记
+                // 它的 MIME，setType("text/csv") 会把这类文件也过滤成"不可选"。全放行，
+                // 前端 FileReader 读内容时再自行校验。
+                intent.setType("*/*");
                 try {
                     startActivityForResult(Intent.createChooser(intent, "选择文件"), REQ_FILE_CHOOSER);
                 } catch (Exception e) {
