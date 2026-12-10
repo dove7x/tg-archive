@@ -798,6 +798,11 @@ func (c *Controller) CountDestinationFingerprints(destinationID int64) (int, err
 	return c.Store.CountDestinationFingerprints(c.ctx, destinationID)
 }
 
+// ImportTagTopicMapping applies operator-filled tag→topic rows from a CSV.
+func (c *Controller) ImportTagTopicMapping(destinationID int64, rows []store.TagTopicImportRow) (int, []string, error) {
+	return c.Store.ImportTagTopicMapping(c.ctx, destinationID, rows)
+}
+
 // SetTagTopicsBulk routes several hashtags to one topic.
 func (c *Controller) SetTagTopicsBulk(destinationID int64, tags []string, topicID int) (int, error) {
 	return c.Store.SetTagTopicOverrides(c.ctx, destinationID, tags, topicID)

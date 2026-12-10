@@ -282,3 +282,53 @@ func (s *Store) SetTagTopicOverrides(ctx context.Context, destinationID int64, t
 	}
 	return n, tx.Commit()
 }
+
+// TagTopicImportRow is one operator-filled mapping from the exported CSV:
+// a tag plus the topic title it belongs in.
+type TagTopicImportRow struct {
+	Tag   string `json:"tag"`
+	Topic string `json:"topic"`
+}
+
+// ImportTagTopicMapping applies a batch of tag→topic mappings keyed by topic
+// title. Rows whose title does not match a cached topic are skipped and
+// reported, so a typo in the spreadsheet can never half-route a tag silently.
+func (s *Store) ImportTagTopicMapping(ctx context.Context, destinationID int64, rows []TagTopicImportRow) (int, []string, error) {
+	topics, err := s.DestinationTopics(ctx, destinationID)
+	if err != nil {
+		return 0, nil, err
+	}
+	byTitle := make(map[string]int, len(topics))
+	for _, t := range topics {
+		byTitle[strings.ToLower(strings.TrimSpace(t.Title))] = t.TopicID
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, nil, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	now := time.Now().Unix()
+	imported := 0
+	var failed []string
+	for _, r := range rows {
+		tag := strings.ToLower(strings.TrimSpace(strings.TrimPrefix(r.Tag, "#")))
+		if tag == "" {
+			continue
+		}
+		topicID, ok := byTitle[strings.ToLower(strings.TrimSpace(r.Topic))]
+		if !ok || topicID <= 0 {
+			failed = append(failed, tag+" → "+r.Topic)
+			continue
+		}
+		if _, err := tx.ExecContext(ctx,
+			`INSERT OR REPLACE INTO tag_topic_overrides(destination_id,tag,topic_id,created_at) VALUES(?,?,?,?)`,
+			destinationID, tag, topicID, now); err != nil {
+			return imported, failed, err
+		}
+		imported++
+	}
+	if err := tx.Commit(); err != nil {
+		return imported, failed, err
+	}
+	return imported, failed, nil
+}

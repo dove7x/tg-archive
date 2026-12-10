@@ -136,3 +136,42 @@ func TestPickTopicWithOverridesWithoutCache(t *testing.T) {
 		t.Fatalf("unmapped should fall to General (0), got %d", got)
 	}
 }
+
+func TestImportTagTopicMapping(t *testing.T) {
+	s := newTestStore(t)
+	ctx := context.Background()
+	destID, err := s.AddDestination(ctx, "个人私密", "telegram", ptrInt64(-1002912470299))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 模拟「同步话题」缓存
+	if err := s.ReplaceDestinationTopics(ctx, destID, []DestinationTopic{
+		{TopicID: 2, Title: "日本/素人/fc2/无码", Keywords: SplitTopicKeywords("日本/素人/fc2/无码")},
+		{TopicID: 3, Title: "网红/福利姬/抖音风/推特", Keywords: SplitTopicKeywords("网红/福利姬/抖音风/推特")},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	imported, failed, err := s.ImportTagTopicMapping(ctx, destID, []TagTopicImportRow{
+		{Tag: "#kiki", Topic: "网红/福利姬/抖音风/推特"},
+		{Tag: "ashley", Topic: "网红/福利姬/抖音风/推特"},
+		{Tag: "adn", Topic: "日本/素人/fc2/无码"},
+		{Tag: "nobody", Topic: "不存在的主题"}, // 标题对不上 → 失败
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if imported != 3 {
+		t.Fatalf("imported=%d, want 3", imported)
+	}
+	if len(failed) != 1 || failed[0] != "nobody → 不存在的主题" {
+		t.Fatalf("failed=%v, want [nobody → 不存在的主题]", failed)
+	}
+	overrides, err := s.TagTopicOverrides(ctx, destID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if overrides["kiki"] != 3 || overrides["ashley"] != 3 || overrides["adn"] != 2 {
+		t.Fatalf("overrides=%v", overrides)
+	}
+}
+

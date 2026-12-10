@@ -307,6 +307,7 @@ func (w *WebServer) Handler() http.Handler {
 	mux.HandleFunc("/api/tags", w.chatTags)
 	mux.HandleFunc("/api/tags/export", w.chatTagsExport)
 	mux.HandleFunc("/api/destinations/tagmap", w.destinationTagMap)
+	mux.HandleFunc("/api/destinations/tagmap/import", w.destinationTagMapImport)
 	mux.HandleFunc("/api/auth/status", w.authStatus)
 	// The panel login credential. Reached only after authMiddleware, so an
 	// anonymous POST cannot be used to probe the current password.
@@ -1501,6 +1502,36 @@ func (w *WebServer) destinations(rw http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// destinationTagMapImport bulk-imports operator-filled tag→topic rows.
+func (w *WebServer) destinationTagMapImport(rw http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		rw.Header().Set("Allow", "POST")
+		http.Error(rw, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	if !w.requireCtl(rw) {
+		return
+	}
+	var req struct {
+		DestinationID int64                      `json:"destination_id"`
+		Rows          []store.TagTopicImportRow   `json:"rows"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		http.Error(rw, err.Error(), http.StatusBadRequest)
+		return
+	}
+	if req.DestinationID == 0 || len(req.Rows) == 0 {
+		http.Error(rw, "destination_id and rows are required", http.StatusBadRequest)
+		return
+	}
+	imported, failed, err := w.ctl().ImportTagTopicMapping(req.DestinationID, req.Rows)
+	if err != nil {
+		http.Error(rw, err.Error(), http.StatusConflict)
+		return
+	}
+	writeJSON(rw, map[string]any{"ok": true, "imported": imported, "failed": failed})
+}
+
 // destinationTagMap reads or writes tag -> topic overrides.
 func (w *WebServer) destinationTagMap(rw http.ResponseWriter, r *http.Request) {
 	if r.Method == http.MethodPost {
@@ -1578,9 +1609,10 @@ func (w *WebServer) chatTagsExport(rw http.ResponseWriter, r *http.Request) {
 	}
 	var b strings.Builder
 	b.WriteString("\xEF\xBB\xBF") // UTF-8 BOM so Excel opens Chinese tags correctly
-	b.WriteString("标签,频次\n")
+	// 第三列「话题」留给操作者在软件外填写；导回时按此列套用映射。
+	b.WriteString("标签,频次,话题\n")
 	for _, t := range tags {
-		b.WriteString(fmt.Sprintf("%s,%d\n", csvEscape(t.Tag), t.Count))
+		b.WriteString(fmt.Sprintf("%s,%d,\n", csvEscape(t.Tag), t.Count))
 	}
 	rw.Header().Set("Content-Type", "text/csv; charset=utf-8")
 	rw.Header().Set("Content-Disposition", `attachment; filename="tags.csv"`)

@@ -108,7 +108,7 @@ func TestChatTagsExportCSV(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
 	}
-	if !strings.HasPrefix(rec.Body.String(), "\xEF\xBB\xBF标签,频次\n") {
+	if !strings.HasPrefix(rec.Body.String(), "\xEF\xBB\xBF标签,频次,话题\n") {
 		t.Fatalf("BOM/header missing: %q", rec.Body.String())
 	}
 	if ct := rec.Header().Get("Content-Type"); !strings.HasPrefix(ct, "text/csv") {
