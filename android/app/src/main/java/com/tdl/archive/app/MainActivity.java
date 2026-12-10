@@ -3,6 +3,7 @@ package com.tdl.archive.app;
 import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.ContentValues;
 import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.pm.PackageManager;
@@ -12,9 +13,11 @@ import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.StatFs;
+import android.provider.MediaStore;
 import android.provider.Settings;
 import android.text.InputType;
 import android.util.TypedValue;
@@ -967,7 +970,7 @@ public class MainActivity extends Activity {
         String path = uri.getPath() == null ? "" : uri.getPath();
         // 这两类是"取文件"，不是"换页面"：导出是 attachment，/media 是原始字节。
         // 交给 WebView 只会得到"点了没反应"或者"界面被顶掉"。
-        if (path.startsWith("/api/export") || path.startsWith("/media/")) {
+        if (path.startsWith("/api/export") || path.startsWith("/api/tags/export") || path.startsWith("/media/")) {
             fetchThenOpen(uri);
             return true;
         }
@@ -1078,9 +1081,43 @@ public class MainActivity extends Activity {
                     toast("下载失败：" + error);
                 } else {
                     openSharedFile(done);
+                    // 同时复制一份到公共 Download，方便导出后拿去软件外处理。
+                    saveToDownloads(done, done.getName());
                 }
             });
         }, "tdl-fetch").start();
+    }
+
+    /** 把下载好的文件复制一份到公共 Download 目录，便于导出后拿去软件外处理。 */
+    private void saveToDownloads(File src, String name) {
+        try {
+            ContentValues values = new ContentValues();
+            values.put(MediaStore.Downloads.DISPLAY_NAME, name);
+            values.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
+            String lower = name == null ? "" : name.toLowerCase(Locale.ROOT);
+            if (lower.endsWith(".csv")) {
+                values.put(MediaStore.Downloads.MIME_TYPE, "text/csv");
+            } else if (lower.endsWith(".json")) {
+                values.put(MediaStore.Downloads.MIME_TYPE, "application/json");
+            }
+            Uri uri = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+            if (uri == null) {
+                return;
+            }
+            try (InputStream in = new java.io.FileInputStream(src);
+                 OutputStream os = getContentResolver().openOutputStream(uri)) {
+                if (os == null) {
+                    return;
+                }
+                byte[] buf = new byte[65536];
+                int n;
+                while ((n = in.read(buf)) > 0) {
+                    os.write(buf, 0, n);
+                }
+            }
+        } catch (Throwable e) {
+            logSuppressed("saveToDownloads", e);
+        }
     }
 
     /** Content-Disposition 里的文件名 → 磁盘上一个安全的文件名。 */
