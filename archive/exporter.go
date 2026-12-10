@@ -495,12 +495,18 @@ func (e *ChannelExporter) MirrorMediaGroup(ctx context.Context, group MediaGroup
 		ids = append(ids, msg.MessageID)
 		randomIDs = append(randomIDs, time.Now().UnixNano()+int64(msg.MessageID))
 	}
-	// 媒体组也要按标签分话题：用组内第一条（通常带 caption）的 view 计算
-	// topicID，否则整个相册会被原生 forward 直接丢进 General——这正是
-	// "多图/多视频转发全进 General"的根因。
+	// 媒体组也要按标签分话题。GetHistory 从新到旧迭代，group.Messages 是
+	// 新→旧顺序，caption 在最早那条（组尾），所以不能只取 [0]：遍历全组，
+	// 找第一条能路由到非 General 话题的消息，否则整个相册会被原生 forward
+	// 直接丢进 General——这正是"多图/多视频转发全进 General"的根因。
 	topicID := 0
-	if v, verr := e.Store.MessageView(ctx, group.Messages[0].ChatID, group.Messages[0].MessageID); verr == nil {
-		topicID = e.topicFor(ctx, group.Destination.ID, v)
+	for _, gm := range group.Messages {
+		if v, verr := e.Store.MessageView(ctx, gm.ChatID, gm.MessageID); verr == nil {
+			if tid := e.topicFor(ctx, group.Destination.ID, v); tid > 1 {
+				topicID = tid
+				break
+			}
+		}
 	}
 	fwdReq := &tg.MessagesForwardMessagesRequest{
 		FromPeer: source.InputPeer(), ToPeer: target.InputPeer(), ID: ids, RandomID: randomIDs, DropAuthor: true,
