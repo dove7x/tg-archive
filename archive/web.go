@@ -305,6 +305,7 @@ func (w *WebServer) Handler() http.Handler {
 	mux.HandleFunc("/api/destinations/topics", w.destinationTopics)
 	mux.HandleFunc("/api/destinations/dedupe", w.destinationDedupe)
 	mux.HandleFunc("/api/tags", w.chatTags)
+	mux.HandleFunc("/api/tags/export", w.chatTagsExport)
 	mux.HandleFunc("/api/destinations/tagmap", w.destinationTagMap)
 	mux.HandleFunc("/api/auth/status", w.authStatus)
 	// The panel login credential. Reached only after authMiddleware, so an
@@ -327,6 +328,7 @@ func (w *WebServer) Handler() http.Handler {
 	mux.HandleFunc("/api/downloads/pause", w.downloadPause)
 	mux.HandleFunc("/api/downloads/resume", w.downloadResume)
 	mux.HandleFunc("/api/downloads/retry_failed", w.downloadRetryFailed)
+	mux.HandleFunc("/api/logs", w.logs)
 	mux.HandleFunc("/api/storage", w.storage)
 	mux.HandleFunc("/api/dialogs", w.dialogs)
 	mux.HandleFunc("/api/export", w.export)
@@ -1247,6 +1249,21 @@ type storageAPIResponse struct {
 // while turning repeated UI polls into a single directory walk.
 const storageCacheTTL = 30 * time.Second
 
+// logs serves the in-memory ring buffer so the operator can see what the
+// archive did in the background (exports, media jobs, errors). DELETE clears it.
+func (w *WebServer) logs(rw http.ResponseWriter, r *http.Request) {
+	if r.Method == http.MethodDelete {
+		ClearLogs()
+		writeJSON(rw, map[string]any{"ok": true})
+		return
+	}
+	if !getOnly(rw, r) {
+		return
+	}
+	lines := RecentLogs()
+	writeJSON(rw, map[string]any{"count": len(lines), "logs": lines})
+}
+
 func (w *WebServer) storage(rw http.ResponseWriter, r *http.Request) {
 	if !getOnly(rw, r) {
 		return
@@ -1541,6 +1558,43 @@ func (w *WebServer) destinationTagMap(rw http.ResponseWriter, r *http.Request) {
 
 // chatTags reports which hashtags a monitored chat actually uses, so routing
 // can be built from evidence instead of guesswork.
+// chatTagsExport dumps a source's tag list (hashtags + serial prefixes + file
+// name words) as CSV so the operator can classify it in a spreadsheet instead
+// of the on-phone dropdowns.
+func (w *WebServer) chatTagsExport(rw http.ResponseWriter, r *http.Request) {
+	if !getOnly(rw, r) {
+		return
+	}
+	chatID, _ := strconv.ParseInt(r.URL.Query().Get("chat"), 10, 64)
+	if chatID == 0 {
+		http.Error(rw, "chat is required", http.StatusBadRequest)
+		return
+	}
+	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
+	tags, _, err := w.store().ChatHashtags(r.Context(), chatID, limit)
+	if err != nil {
+		w.serverError(rw, err)
+		return
+	}
+	var b strings.Builder
+	b.WriteString("\xEF\xBB\xBF") // UTF-8 BOM so Excel opens Chinese tags correctly
+	b.WriteString("标签,频次\n")
+	for _, t := range tags {
+		b.WriteString(fmt.Sprintf("%s,%d\n", csvEscape(t.Tag), t.Count))
+	}
+	rw.Header().Set("Content-Type", "text/csv; charset=utf-8")
+	rw.Header().Set("Content-Disposition", `attachment; filename="tags.csv"`)
+	_, _ = rw.Write([]byte(b.String()))
+}
+
+// csvEscape quotes a field when it contains a comma, quote or newline.
+func csvEscape(s string) string {
+	if !strings.ContainsAny(s, ",\"\n\r") {
+		return s
+	}
+	return `"` + strings.ReplaceAll(s, `"`, `""`) + `"`
+}
+
 func (w *WebServer) chatTags(rw http.ResponseWriter, r *http.Request) {
 	if !getOnly(rw, r) {
 		return

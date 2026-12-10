@@ -122,6 +122,7 @@ func PickTopic(topics []DestinationTopic, tags []string, text string) int {
 	}
 	return best
 }
+
 // ReplaceDestinationFingerprints stores the content fingerprints a destination
 // already holds. Replaced wholesale: the scan is authoritative for the sample
 // window it read.
@@ -230,12 +231,21 @@ func PickTopicWithOverrides(topics []DestinationTopic, overrides map[string]int,
 		if !ok {
 			continue
 		}
+		// tid<=0 是脏数据/「删除映射」占位，不是真实映射，跳过让下一条标签
+		// 或关键词匹配接管。
+		if tid <= 0 {
+			continue
+		}
+		// tid==1 是显式「General」：操作者把某标签钉在 General 上，是为了
+		// 防止它被关键词误路到别的非 General 话题。General 始终存在，无需
+		// 校验缓存，且必须立即返回，否则会继续掉进 PickTopic 的关键词匹配。
+		if tid == 1 {
+			return 1
+		}
 		if hasTopics && !valid[tid] {
 			continue // 话题已不存在/已变号：这条映射作废，试下一条标签
 		}
-		if tid > 1 {
-			return tid
-		}
+		return tid
 	}
 	return PickTopic(topics, tags, text)
 }

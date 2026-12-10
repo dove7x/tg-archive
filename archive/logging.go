@@ -16,6 +16,16 @@ const (
 	LogFormatJSON LogFormat = "json"
 )
 
+// globalLogRing buffers the last lines of the default logger so the web UI can
+// expose them. It survives even on platforms where stdout goes nowhere.
+var globalLogRing = newLogRing(5000)
+
+// RecentLogs returns the buffered log lines (oldest first, copies).
+func RecentLogs() []string { return globalLogRing.Lines() }
+
+// ClearLogs empties the in-memory log buffer.
+func ClearLogs() { globalLogRing.Clear() }
+
 func ParseLogLevel(v string) slog.Level {
 	switch strings.ToLower(strings.TrimSpace(v)) {
 	case "debug":
@@ -41,7 +51,9 @@ func NewStructuredLogger(w io.Writer, format LogFormat, level slog.Level) *slog.
 }
 
 func ConfigureLogging(format LogFormat, level slog.Level) *slog.Logger {
-	logger := NewStructuredLogger(os.Stdout, format, level)
+	// stdout for local/desktop runs; the in-memory ring so the web UI (and a
+	// phone operator) can always reach the logs even when stdout is invisible.
+	logger := NewStructuredLogger(io.MultiWriter(os.Stdout, globalLogRing), format, level)
 	slog.SetDefault(logger)
 	return logger
 }

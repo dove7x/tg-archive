@@ -5,6 +5,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"os"
+	"os/exec"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -28,6 +31,65 @@ type ExportSource struct {
 
 // export streams the current view as CSV or JSON. JSON rows use the same field
 // names as the CSV header, so both formats are interchangeable for scripts.
+// exportLoc is the wall-clock zone the operator expects in exported files and
+// download filenames.
+var exportLoc = resolveExportLocation()
+
+// resolveExportLocation picks the zone without hardcoding one per platform
+// regression:
+//   - a non-UTC process local zone (any desktop/server with TZ set) is the
+//     operator's real wall clock and wins;
+//   - on Android the Go runtime has no TZ, so time.Local silently falls back to
+//     UTC even though the device is e.g. Asia/Shanghai; there we recover the
+//     device zone from TZ / persist.sys.timezone;
+//   - only when Android cannot surface a real zone do we fall back to UTC+8,
+//     the app's target operator demographic — guessing UTC would shift every
+//     "now" (including the download filename) 8 hours early.
+func resolveExportLocation() *time.Location {
+	return resolveExportLocationFor(runtime.GOOS, time.Local, deviceTimeZoneName())
+}
+
+// resolveExportLocationFor is the decision factored out so every branch
+// (including "Android with no discoverable TZ") can be unit-tested under any
+// host GOOS.
+func resolveExportLocationFor(goos string, local *time.Location, deviceTZ string) *time.Location {
+	if local != nil && local != time.UTC {
+		return local
+	}
+	if goos == "android" {
+		if deviceTZ != "" {
+			if loc, err := time.LoadLocation(deviceTZ); err == nil {
+				return loc
+			}
+		}
+		return time.FixedZone("UTC+8", 8*3600)
+	}
+	// Off Android, a UTC local really does mean the operator runs the archive on
+	// a UTC clock: honor UTC rather than silently shifting exports +8.
+	if local == nil {
+		return time.UTC
+	}
+	return local
+}
+
+// deviceTimeZoneName returns the device timezone name where the Go process
+// itself carries no TZ. On Android gomobile never seeds time.Local from the
+// device clock, so the only stable source is the persist.sys.timezone property
+// via getprop(1) — read once at startup, best effort.
+func deviceTimeZoneName() string {
+	if tz := os.Getenv("TZ"); tz != "" {
+		return tz
+	}
+	if runtime.GOOS != "android" {
+		return ""
+	}
+	out, err := exec.Command("getprop", "persist.sys.timezone").Output()
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(out))
+}
+
 func (w *WebServer) export(rw http.ResponseWriter, r *http.Request) {
 	if !getOnly(rw, r) {
 		return
@@ -71,7 +133,7 @@ func (w *WebServer) export(rw http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	name := fmt.Sprintf("archive-%s-%s.%s", kind, time.Now().Format("20060102-150405"), format)
+	name := fmt.Sprintf("archive-%s-%s.%s", kind, time.Now().In(exportLoc).Format("20060102-150405"), format)
 	rw.Header().Set("Content-Disposition", "attachment; filename=\""+name+"\"")
 	rw.Header().Set("X-Content-Type-Options", "nosniff")
 	switch format {
@@ -104,7 +166,7 @@ func BuildExportSource(ctx context.Context, st *store.Store, kind, query, mediaK
 				strconv.FormatInt(v.RowID, 10),
 				strconv.FormatInt(v.ChatID, 10),
 				strconv.Itoa(v.MessageID),
-				time.Unix(v.Date, 0).Format(time.RFC3339),
+				time.Unix(v.Date, 0).In(exportLoc).Format(time.RFC3339),
 				v.SenderName,
 				v.SenderUsername,
 				v.Text,
@@ -185,7 +247,7 @@ func BuildExportSource(ctx context.Context, st *store.Store, kind, query, mediaK
 					it.URL, it.Domain,
 					strconv.FormatInt(it.ChatID, 10), it.ChatTitle,
 					strconv.Itoa(it.MessageID), strconv.FormatInt(it.MessageRowID, 10),
-					time.Unix(it.Date, 0).Format(time.RFC3339),
+					time.Unix(it.Date, 0).In(exportLoc).Format(time.RFC3339),
 					it.SenderName, it.SenderUsername, it.Text,
 				})
 			}
@@ -234,7 +296,7 @@ func BuildExportSource(ctx context.Context, st *store.Store, kind, query, mediaK
 					strconv.Itoa(m.CharCount),
 					m.SourceURL,
 					m.SourceName,
-					time.Unix(m.Date, 0).Format(time.RFC3339),
+					time.Unix(m.Date, 0).In(exportLoc).Format(time.RFC3339),
 					m.Tags,
 					m.Status,
 					strconv.FormatInt(m.DuplicateOf, 10),
@@ -284,7 +346,7 @@ func BuildExportSource(ctx context.Context, st *store.Store, kind, query, mediaK
 				}
 				date := ""
 				if !it.Date.IsZero() {
-					date = it.Date.UTC().Format(time.RFC3339)
+					date = it.Date.In(exportLoc).Format(time.RFC3339)
 				}
 				out = append(out, []string{
 					strconv.FormatInt(it.Serial, 10),

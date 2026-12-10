@@ -90,6 +90,30 @@ func TestPickTopicWithOverrides(t *testing.T) {
 	}
 }
 
+func TestPickTopicWithOverridesGeneral(t *testing.T) {
+	topics := []DestinationTopic{
+		{TopicID: 10, Title: "写真", Keywords: SplitTopicKeywords("写真")},
+		{TopicID: 20, Title: "素人", Keywords: SplitTopicKeywords("素人")},
+	}
+	// 显式把 #写真 钉在 General(tid=1) 上，是为了防止它被关键词误路到话题 10；
+	// 该映射必须立即生效，而不是被 `tid > 1` 丢弃后掉进关键词匹配。
+	overrides := map[string]int{"写真": 1}
+	if got := PickTopicWithOverrides(topics, overrides, []string{"写真"}, "#写真"); got != 1 {
+		t.Fatalf("explicit General pin should return 1, got %d", got)
+	}
+	// tid==0 是脏数据/「删除映射」占位，不是真实映射：忽略并退回关键词匹配。
+	overrides = map[string]int{"写真": 0}
+	if got := PickTopicWithOverrides(topics, overrides, []string{"写真"}, "#写真"); got != 10 {
+		t.Fatalf("tid=0 must be ignored, keyword match should land topic 10, got %d", got)
+	}
+	// 话题缓存空时，General 仍然存在，显式 General 映射同样必须生效。
+	var noCache []DestinationTopic
+	overrides = map[string]int{"kiki": 1}
+	if got := PickTopicWithOverrides(noCache, overrides, []string{"kiki"}, "#kiki"); got != 1 {
+		t.Fatalf("no-cache General pin should return 1, got %d", got)
+	}
+}
+
 func TestSetTagTopicOverridesSignature(t *testing.T) {
 	// Compile-time guard: bulk write takes (id, tags, topicID) and reports how
 	// many tags it touched, so the API can echo a count back to the operator.
