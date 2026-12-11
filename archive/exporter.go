@@ -908,6 +908,18 @@ func (e *ChannelExporter) exportOne(ctx context.Context, msg store.Message, dest
 }
 
 func (e *ChannelExporter) ExportMessages(ctx context.Context, msgs []store.Message) error {
+	return e.exportMessages(ctx, msgs, true)
+}
+
+// ExportMessagesUnpaced is ExportMessages without the 3–8s forward delay.
+// Backfill replays history in bulk and must not be throttled by the pacing
+// meant to make *realtime* forwards look human; the per-message idempotency
+// already bounds it (see forwardDelay's own doc comment).
+func (e *ChannelExporter) ExportMessagesUnpaced(ctx context.Context, msgs []store.Message) error {
+	return e.exportMessages(ctx, msgs, false)
+}
+
+func (e *ChannelExporter) exportMessages(ctx context.Context, msgs []store.Message, paced bool) error {
 	if e == nil || e.Store == nil || len(msgs) == 0 {
 		return nil
 	}
@@ -930,6 +942,9 @@ func (e *ChannelExporter) ExportMessages(ctx context.Context, msgs []store.Messa
 	// is also skipped when no destination accepts the post, so a backfill never
 	// pays the 3–8s delay unless it is actually forwarding something.
 	waitForward := func() error {
+		if !paced {
+			return nil
+		}
 		if d := forwardDelay(); d > 0 {
 			select {
 			case <-ctx.Done():

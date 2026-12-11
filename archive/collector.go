@@ -132,7 +132,7 @@ func (c *Collector) Backfill(ctx context.Context, rt *Runtime, t store.Target, o
 			pendingGroupID = 0
 			return nil
 		}
-		err := c.Exporter.channel.ExportMessages(ctx, pendingGroup)
+		err := c.Exporter.channel.ExportMessagesUnpaced(ctx, pendingGroup)
 		pendingGroup = nil
 		pendingGroupID = 0
 		return err
